@@ -10,9 +10,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.9'
+      # The hub runs on macOS's built-in python3 (3.9), so check syntax against 3.9 via uv.
+      - uses: astral-sh/setup-uv@v6
       - name: Sanitize check (no personal data, no secrets)
         run: node scripts/sanitize-check.mjs
       - name: Install app dependencies
@@ -21,7 +20,7 @@ jobs:
       - name: Syntax
         run: |
           for f in $(git ls-files '*.js' '*.mjs'); do node --check "$f"; done
-          python -m py_compile hub/bin/*.py
+          uv run --no-project --python 3.9 python -m py_compile hub/bin/*.py
           bash -n hub/install.sh
       - name: Tests
         working-directory: app
