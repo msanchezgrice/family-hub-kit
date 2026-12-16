@@ -39,6 +39,7 @@
 
   "weekly_email": {
     "recipients": ["alex@example.com", "sam@example.com"],
+    "cron": "daily",
     "day": "Sun",
     "send_hour": 8,
     "reminder_hour": 19

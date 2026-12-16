@@ -1,6 +1,9 @@
-// Weekly planning email. Vercel cron calls this every hour (GET, Bearer CRON_SECRET). It only sends when the
-// household's local weekday/hour match weekly_email.day + send_hour (the plan email) or reminder_hour (a
-// reminder, only if answers are missing), so it follows daylight-saving changes in any time zone.
+// Weekly planning email. Vercel cron calls this (GET, Bearer CRON_SECRET).
+// weekly_email.cron = "daily" (default, works on Vercel Hobby): app/vercel.json runs it once a day; it sends the
+//   plan email on weekly_email.day and, if reminder_hour is set and answers are still missing, a reminder the
+//   next day. The send time is the cron's UTC time (set it to roughly the household's morning).
+// weekly_email.cron = "hourly" (Vercel Pro): set the schedule to "0 * * * *"; it then sends at the household's
+//   local send_hour on `day` and reminder_hour the same day, following daylight-saving changes in any time zone.
 // Manual test: GET /api/cron/weekly?force=1&only=me   (sends to the first recipient only)
 // Reminder:    add &reminder=1
 // Check:       ?check=1 -> {emailEnabled, recipientCount, day, sendHour, reminderHour, now}; sends nothing
@@ -11,7 +14,15 @@ import { getSettings } from '../../lib/settings.js';
 import { household, feature, secret } from '../../lib/household.js';
 
 // Pure: what (if anything) should run at this local time. Exported for tests.
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const nextDay = (d) => DAYS[(DAYS.indexOf(d) + 1) % 7];
+
 export function due(now, cfg) {
+  if ((cfg.cron || 'daily') !== 'hourly') {
+    if (now.weekday === cfg.day) return 'email';
+    if (cfg.reminder_hour != null && now.weekday === nextDay(cfg.day)) return 'reminder';
+    return null;
+  }
   if (now.weekday !== cfg.day) return null;
   if (now.hour === cfg.send_hour) return 'email';
   if (cfg.reminder_hour != null && now.hour === cfg.reminder_hour) return 'reminder';
@@ -27,12 +38,12 @@ export default async function handler(req, res) {
     try {
       const settings = await getSettings();
       return res.status(200).json({ emailEnabled: !!settings.emailEnabled && feature('weekly_email'), recipientCount: (settings.recipients || []).length,
-        day: cfg.day, sendHour: cfg.send_hour, reminderHour: cfg.reminder_hour, now });
+        cron: cfg.cron || 'daily', day: cfg.day, sendHour: cfg.send_hour, reminderHour: cfg.reminder_hour, now });
     } catch (e) { return res.status(500).json({ error: String(e.message || e).slice(0, 300) }); }
   }
   const force = q.get('force') === '1';
   const kind = force ? (q.get('reminder') === '1' ? 'reminder' : 'email') : due(now, cfg);
-  if (!kind) return res.status(200).json({ skipped: 'not the configured hour', now });
+  if (!kind) return res.status(200).json({ skipped: 'not the configured day/hour', now });
   if (!feature('weekly_email') && !force) return res.status(200).json({ skipped: 'weekly_email feature off' });
   const reminder = kind === 'reminder';
   const week = q.get('week') || nextMonday(now.date);

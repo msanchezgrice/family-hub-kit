@@ -163,9 +163,10 @@ pasted into chat.
 | `tablet` | Full wall dashboard on the home network | tablet key | `http://<hub>.local:8081/?k=…` opened once on the tablet shows tiles and cameras |
 | `house_log` | Keeps HA's history longer than HA's own ~10 days, locally, capped | nothing | `sqlite3 ~/familyhub/state/house.db "select count(*) from events"` grows hourly |
 
-Vercel Hobby runs cron jobs at most once a day; the weekly email route is scheduled hourly and decides itself
-whether this is the configured local hour. On Hobby, change the schedule in `app/vercel.json` to a single daily
-UTC hour that equals the household's send hour, and accept that the reminder will not run, or use Pro.
+The weekly email defaults to `weekly_email.cron: "daily"`, which works on Vercel Hobby: `app/vercel.json` runs the
+route once a day (`0 13 * * *`, 13:00 UTC, so adjust it to the household's morning). It sends the plan on `day` and, if
+`reminder_hour` is set and answers are missing, a reminder the next day. On Vercel Pro you can set `cron: "hourly"`
+and the schedule to `0 * * * *` for exact local send and reminder hours that follow daylight saving.
 
 ## Phase 7: Desk helper and projector
 

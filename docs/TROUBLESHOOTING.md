@@ -41,8 +41,9 @@ verified) so it arrives as a normal inbox message.
 **`vercel env pull` gives empty values.** Variables marked "Sensitive" always pull back empty. That is by design;
 check behaviour at runtime (or names with `doctor.mjs --env-file`) instead of trusting the pulled file.
 
-**The weekly email does not send.** Vercel cron sends GET with `Authorization: Bearer $CRON_SECRET`. On Hobby, cron
-jobs run at most once a day: set a daily schedule at the UTC hour matching your local send hour, or use Pro.
+**The weekly email does not send.** Vercel cron sends GET with `Authorization: Bearer $CRON_SECRET`. The default
+`weekly_email.cron: "daily"` runs once a day (fine on Hobby) and sends on `day`; check that the household's `day`
+matches and that the vercel.json UTC time is when you expect. For exact local hours use Pro with `cron: "hourly"`.
 `GET /api/cron/weekly?check=1` (with the bearer) shows the day/hour the app thinks is configured.
 
 **Config changes do not show up.** `HOUSEHOLD_CONFIG` is read at runtime but env changes need a new deployment:

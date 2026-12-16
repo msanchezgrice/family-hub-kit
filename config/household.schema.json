@@ -81,6 +81,7 @@
       "type": "object", "additionalProperties": false,
       "properties": {
         "recipients": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/email" } },
+        "cron": { "enum": ["daily", "hourly"], "description": "daily (default, Vercel Hobby): one run a day at the vercel.json UTC time; email on `day`, reminder the next day. hourly (Vercel Pro): set vercel.json to \"0 * * * *\"; email at send_hour and reminder at reminder_hour on `day`, in local time." },
         "day": { "$ref": "#/$defs/weekday" },
         "send_hour": { "type": "integer", "minimum": 0, "maximum": 23 },
         "reminder_hour": { "type": ["integer", "null"], "minimum": 0, "maximum": 23 }
