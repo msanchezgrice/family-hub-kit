@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Rendered by hub/install.sh. Runs a job every {{INTERVAL}} s.
+     The curl to Home Assistant first is deliberate: a launchd job only gets local-network access after
+     some process in it has touched the LAN, so a bare python3 job can fail with "no route to host". -->
+<plist version="1.0"><dict>
+<key>Label</key><string>{{LABEL}}</string>
+<key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string><string>{{COMMAND}}</string></array>
+<key>StartInterval</key><integer>{{INTERVAL}}</integer>
+<key>RunAtLoad</key><true/>
+<key>ProcessType</key><string>Background</string>
+<key>StandardOutPath</key><string>{{ROOT}}/state/logs/{{NAME}}.out</string>
+<key>StandardErrorPath</key><string>{{ROOT}}/state/logs/{{NAME}}.err</string>
+</dict></plist>

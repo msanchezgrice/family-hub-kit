@@ -1,0 +1,22 @@
+# your household settings and every secret stay out of git
+config/household.json
+.env
+.env.*
+!.env.example
+.vercel/
+node_modules/
+hub/secrets/
+hub/secrets.local/
+*.pem
+*.key
+*.db
+*.sqlite
+*.log
+*.out
+*.err
+state/
+petenv/
+models/*.onnx
+__pycache__/
+*.pyc
+.DS_Store

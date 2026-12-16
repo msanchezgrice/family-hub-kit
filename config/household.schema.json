@@ -1,0 +1,336 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "household.schema.json",
+  "title": "Family Hub household settings",
+  "description": "Everything that makes the hub yours, except secrets. Secrets live only in environment variables (app) and 0600 files (hub). Validate with: node scripts/doctor.mjs --offline",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "product_name", "timezone", "locale", "public_url", "members", "auth", "features"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer", "enum": [1] },
+    "product_name": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown in the app, emails and notifications." },
+    "short_name": { "type": "string", "minLength": 1, "maxLength": 12, "description": "Home-screen label for the installed app." },
+    "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)+$|^UTC$", "description": "IANA time zone, required. Example: America/New_York." },
+    "locale": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$" },
+    "units": { "type": "string", "enum": ["imperial", "metric"] },
+    "public_url": { "type": "string", "pattern": "^https://[^/\\s]+$", "description": "Origin of the deployed app, no trailing slash." },
+
+    "members": {
+      "type": "array", "minItems": 1, "maxItems": 12,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "name", "role"],
+        "properties": {
+          "id": { "$ref": "#/$defs/slug" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 30 },
+          "role": { "type": "string", "enum": ["parent", "child", "other_adult"] },
+          "email": { "$ref": "#/$defs/email", "description": "Adults only. Never set an email for a child." },
+          "age_band": { "type": "string", "pattern": "^\\d{1,2}-\\d{1,2}$", "description": "Children only, optional. Used to pitch the desk tutor, e.g. 6-9." }
+        }
+      }
+    },
+
+    "auth": {
+      "type": "object", "additionalProperties": false, "required": ["allowed_emails"],
+      "properties": {
+        "allowed_emails": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/email" } },
+        "session_days": { "type": "integer", "minimum": 1, "maximum": 90 }
+      }
+    },
+
+    "google": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "calendars": {
+          "type": "array", "maxItems": 6,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "kind"],
+            "properties": {
+              "id": { "type": "string", "minLength": 3, "maxLength": 200 },
+              "kind": { "type": "string", "enum": ["family", "kids", "other"] },
+              "label": { "type": "string", "maxLength": 40 },
+              "write": { "type": "boolean", "description": "Exactly one calendar should have write: true. The planner, chat and settings write there." }
+            }
+          }
+        },
+        "holidays_calendar": { "type": ["string", "null"] },
+        "tasks_list": { "type": "string", "minLength": 1, "maxLength": 40 }
+      }
+    },
+
+    "planner": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "school_days": { "type": "array", "items": { "$ref": "#/$defs/weekday" }, "maxItems": 7 },
+        "dropoff_by": { "$ref": "#/$defs/hhmm" },
+        "pickup_by": { "$ref": "#/$defs/hhmm" },
+        "date_night": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "days": { "type": "array", "items": { "$ref": "#/$defs/weekday" } },
+            "start": { "$ref": "#/$defs/hhmm" },
+            "end": { "$ref": "#/$defs/hhmm" }
+          }
+        },
+        "helpers": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 1, "maxLength": 30 } }
+      }
+    },
+
+    "weekly_email": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "recipients": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/email" } },
+        "day": { "$ref": "#/$defs/weekday" },
+        "send_hour": { "type": "integer", "minimum": 0, "maximum": 23 },
+        "reminder_hour": { "type": ["integer", "null"], "minimum": 0, "maximum": 23 }
+      }
+    },
+
+    "home_assistant": {
+      "type": "object", "additionalProperties": false, "required": ["base_url"],
+      "properties": {
+        "base_url": { "type": "string", "pattern": "^https?://[^\\s]+[^/]$", "description": "LAN address of Home Assistant as the hub sees it." },
+        "fallback_url": { "type": ["string", "null"], "description": "Optional second address (for example over a private VPN) tried only when base_url is unreachable." },
+        "weather_entity": { "type": ["string", "null"] },
+        "calendar_entities": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["entity", "kind"],
+            "properties": { "entity": { "$ref": "#/$defs/entity" }, "kind": { "type": "string", "enum": ["family", "kids", "holiday", "other"] } }
+          }
+        }
+      }
+    },
+
+    "dashboard": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "tiles": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/tile" } }
+      }
+    },
+
+    "actions": { "type": "array", "maxItems": 40, "items": { "$ref": "#/$defs/action" } },
+
+    "cameras": {
+      "type": "array", "maxItems": 16,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["entity", "slug", "name", "indoor"],
+        "properties": {
+          "entity": { "$ref": "#/$defs/entity" },
+          "slug": { "type": "string", "pattern": "^[a-z0-9_]{1,48}$" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 30 },
+          "indoor": { "type": "boolean", "description": "Indoor cameras never leave the house: no snapshots to the app, never sent to a model." },
+          "cloud_vision": { "type": "boolean", "description": "Outdoor only. Opt-in to the house analyst sending this camera's still to a cloud vision model. Default false." },
+          "push_snapshot": { "type": "boolean", "description": "Outdoor only. Show this camera's still on the web dashboard. Default true." },
+          "tags": { "type": "array", "items": { "type": "string", "enum": ["entrance", "pool", "driveway", "yard", "garage"] } },
+          "activity_entity": { "type": ["string", "null"], "description": "Optional sensor holding the time of the last motion event (some integrations expose one)." },
+          "event_image_fallback": {
+            "type": ["object", "null"], "additionalProperties": false, "required": ["event_entity", "device_id"],
+            "properties": { "event_entity": { "$ref": "#/$defs/entity" }, "device_id": { "type": "string", "pattern": "^[a-f0-9]{8,64}$" } }
+          }
+        }
+      }
+    },
+
+    "pets": {
+      "type": "array", "maxItems": 4,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["name", "species", "cameras"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 30 },
+          "species": { "type": "string", "enum": ["cat", "dog"] },
+          "cameras": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/entity" } }
+        }
+      }
+    },
+
+    "features": {
+      "type": "object", "additionalProperties": false,
+      "required": ["planner", "chat", "push", "weekly_email", "analyst", "desk", "projector", "trmnl", "pet_tracker", "house_log"],
+      "properties": {
+        "planner": { "type": "boolean" },
+        "chat": { "type": "boolean" },
+        "push": { "type": "boolean" },
+        "weekly_email": { "type": "boolean" },
+        "analyst": { "type": "boolean" },
+        "desk": { "type": "boolean" },
+        "projector": { "type": "boolean" },
+        "trmnl": { "type": "boolean" },
+        "pet_tracker": { "type": "boolean" },
+        "house_log": { "type": "boolean" },
+        "tablet": { "type": "boolean" },
+        "wall_page": { "type": "boolean" }
+      }
+    },
+
+    "analyst": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "run_hours": { "$ref": "#/$defs/hourRange" },
+        "quiet_hours": { "$ref": "#/$defs/hourRange" },
+        "min_minutes_between_runs": { "type": "integer", "minimum": 5, "maximum": 1440 },
+        "daytime_off": {
+          "type": "array", "maxItems": 10,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["action", "from", "to"],
+            "properties": {
+              "action": { "$ref": "#/$defs/slug" },
+              "from": { "type": "integer", "minimum": 0, "maximum": 23 },
+              "to": { "type": "integer", "minimum": 1, "maximum": 24 },
+              "severity": { "type": "string", "enum": ["info", "heads-up"] },
+              "note": { "type": "string", "maxLength": 60 }
+            }
+          }
+        },
+        "climate_action": { "type": ["string", "null"] },
+        "purifier_action": { "type": ["string", "null"] },
+        "rain_delay_action": { "type": ["string", "null"] },
+        "comfort_setpoint": { "type": "number" },
+        "cold_night_below": { "type": "number" },
+        "cold_inside_below": { "type": "number" },
+        "freeze_below": { "type": "number" },
+        "pet_missing_hours": { "type": "integer", "minimum": 2, "maximum": 168 },
+        "camera_stale_hours": { "type": "integer", "minimum": 2, "maximum": 168 },
+        "vision_model": { "type": "string" },
+        "classifier_model": { "type": "string" },
+        "summary_model": { "type": "string" }
+      }
+    },
+
+    "chat": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "model": { "type": "string" }, "effort": { "type": "string", "enum": ["low", "medium", "high"] } }
+    },
+
+    "desk": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "age_band": { "type": "string", "pattern": "^\\d{1,2}-\\d{1,2}$" },
+        "modes": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["homework", "soldering"] } },
+        "phone_model": { "type": "string" },
+        "projector_model": { "type": "string" },
+        "refine_model": { "type": "string" },
+        "live_models": { "type": "array", "items": { "type": "string" } },
+        "live_voice": { "type": "string" },
+        "daily_live_minutes": { "type": "integer", "minimum": 1, "maximum": 600 },
+        "stt_model": { "type": "string" },
+        "tts_model": { "type": "string" },
+        "tts_voice": { "type": "string" },
+        "audio_zero_data_retention": { "type": "boolean" }
+      }
+    },
+
+    "projector": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "active_from": { "$ref": "#/$defs/hhmm" },
+        "active_to": { "$ref": "#/$defs/hhmm" },
+        "quiet_minutes": { "type": "integer", "minimum": 1, "maximum": 30 },
+        "greeting": { "type": "string", "enum": ["spoken", "silent"] },
+        "kiosk_browser": { "type": "string" }
+      }
+    },
+
+    "hub": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "install_dir": { "type": "string", "pattern": "^~/[A-Za-z0-9._/-]+$" },
+        "launchd_prefix": { "type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$" },
+        "push_interval_sec": { "type": "integer", "minimum": 120, "maximum": 3600 },
+        "poll_interval_sec": { "type": "integer", "minimum": 10, "maximum": 300 },
+        "tablet_port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "wall_port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "snapshot_max_px": { "type": "integer", "minimum": 240, "maximum": 1280 }
+      }
+    },
+
+    "trmnl": {
+      "type": "object", "additionalProperties": false,
+      "properties": { "interval_sec": { "type": "integer", "minimum": 300, "maximum": 86400 } }
+    },
+
+    "pet_tracker": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "active_hours": { "$ref": "#/$defs/hourRange" },
+        "interval_sec": { "type": "integer", "minimum": 60, "maximum": 3600 },
+        "min_confidence": { "type": "number", "minimum": 0.1, "maximum": 0.99 },
+        "detector": { "type": "string", "enum": ["yolo", "apple_vision"] }
+      }
+    },
+
+    "house_log": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "sensor_days": { "type": "integer", "minimum": 7, "maximum": 3650 },
+        "cap_mb": { "type": "integer", "minimum": 10, "maximum": 10000 }
+      }
+    }
+  },
+
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$" },
+    "email": { "type": "string", "pattern": "^[^\\s@<>]+@[^\\s@<>]+\\.[^\\s@<>]+$", "maxLength": 120 },
+    "entity": { "type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$" },
+    "hhmm": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+    "weekday": { "type": "string", "enum": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+    "hourRange": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 24 } },
+    "tile": {
+      "type": "object", "additionalProperties": false, "required": ["id", "type", "title"],
+      "description": "A dashboard card. Which other fields apply depends on type; doctor.mjs checks them.",
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "type": { "type": "string", "enum": ["air", "climate", "devices", "sensors", "irrigation", "network"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "entity": { "$ref": "#/$defs/entity" },
+        "humidity_entity": { "type": ["string", "null"] },
+        "sensors": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "pm2_5": { "$ref": "#/$defs/entity" }, "pm10": { "$ref": "#/$defs/entity" }, "voc": { "$ref": "#/$defs/entity" },
+            "no2": { "$ref": "#/$defs/entity" }, "co2": { "$ref": "#/$defs/entity" }, "hcho": { "$ref": "#/$defs/entity" },
+            "temperature": { "$ref": "#/$defs/entity" }, "humidity": { "$ref": "#/$defs/entity" }, "outdoor_aqi": { "$ref": "#/$defs/entity" }
+          }
+        },
+        "category_entity": { "type": ["string", "null"] },
+        "fan_entity": { "type": ["string", "null"] },
+        "filter_life_entity": { "type": ["string", "null"] },
+        "history": { "type": "array", "maxItems": 3, "items": { "type": "string", "enum": ["pm2_5", "pm10", "voc", "no2", "co2", "hcho", "temperature", "humidity"] } },
+        "dry_below": { "type": "number" },
+        "items": {
+          "type": "array", "maxItems": 12,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["entity", "label"],
+            "properties": { "entity": { "$ref": "#/$defs/entity" }, "label": { "type": "string", "maxLength": 30 }, "unit": { "type": "string", "maxLength": 8 } }
+          }
+        },
+        "zones": { "type": "array", "maxItems": 24, "items": { "$ref": "#/$defs/entity" } },
+        "rain_sensor_entity": { "type": ["string", "null"] },
+        "rain_delay_entity": { "type": ["string", "null"] },
+        "wan_entity": { "type": ["string", "null"] },
+        "down_entity": { "type": ["string", "null"] },
+        "up_entity": { "type": ["string", "null"] }
+      }
+    },
+    "action": {
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "kind"],
+      "description": "One allow-listed home command. The app and the hub both re-check every command against this list. Lock, alarm, cover (garage door) and camera domains are refused on purpose.",
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "kind": { "type": "string", "enum": ["toggle", "climate_setpoint", "irrigation_run", "number_set", "scene", "script"] },
+        "entities": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/entity" } },
+        "entity": { "$ref": "#/$defs/entity" },
+        "zones": { "type": "array", "minItems": 1, "maxItems": 24, "items": { "$ref": "#/$defs/entity" } },
+        "min": { "type": "integer" },
+        "max": { "type": "integer" },
+        "max_minutes": { "type": "integer", "minimum": 1, "maximum": 60 },
+        "presets": { "type": "array", "maxItems": 4, "items": { "type": "integer" } },
+        "unit": { "type": "string", "maxLength": 10 },
+        "service": { "type": "string", "pattern": "^[a-z_]+\\.[a-z0-9_]+$" },
+        "confirm": { "type": "boolean", "description": "Ask before running, in the UI and in chat." }
+      }
+    }
+  }
+}

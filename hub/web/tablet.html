@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Home</title>
+<script src="/tiles.js"></script>
+<style>
+  :root{--bg:#F4F2ED;--card:#fff;--ink:#1E2124;--mid:#5C6166;--soft:#8D9196;--line:#E6E2DA;--accent:#3F7A63;--accent-soft:#E3EEE8;--warn:#B5562F;--warn-soft:#F6E6DE}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .app{height:100vh;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:1.6vh;padding:2.4vh 2.2vw;overflow:hidden}
+  .card{background:var(--card);border-radius:20px;padding:16px 22px}
+  .lab{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:0 0 12px}
+  .muted{color:var(--mid)} .hint{font-size:13px;color:var(--soft)}
+  header{display:flex;justify-content:space-between;align-items:flex-end}
+  .clock{font-size:clamp(56px,9vh,104px);font-weight:700;letter-spacing:-3px;line-height:.9;font-variant-numeric:tabular-nums}
+  .date{font-size:24px;font-weight:500;color:var(--mid);margin-top:10px}
+  .hwx{display:flex;gap:26px;align-items:flex-end}.hwx .now{font-size:clamp(40px,6vh,64px);font-weight:600;letter-spacing:-1.5px;line-height:1}
+  .hwx .days{display:flex;gap:14px}.dd{width:62px;text-align:center;font-size:14px;color:var(--mid)}.dd b{display:block;font-size:13px;color:var(--soft);text-transform:uppercase;margin-bottom:6px}.dd span{display:block;font-size:18px;font-weight:600;color:var(--ink)}.rain{font-size:12px;color:var(--accent)}
+  .alerts{display:flex;gap:10px;flex-wrap:wrap}.alert{background:var(--warn-soft);color:var(--warn);font-size:15px;font-weight:600;padding:8px 14px;border-radius:999px}
+  main{display:grid;grid-template-columns:1.15fr 2fr;gap:18px;min-height:0;overflow:hidden}
+  .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.6vh 18px;align-content:start;overflow:hidden}
+  .ev{display:flex;gap:12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line)}.ev.past{opacity:.4}
+  .ev .t{width:66px;flex-shrink:0;font-weight:600;font-variant-numeric:tabular-nums}.ev .m{width:14px;color:var(--mid)}
+  .day{margin-bottom:14px}.day h3{margin:0 0 6px;font-size:15px}
+  .none{color:var(--soft);font-size:15px;padding:6px 0}
+  .aq{font-size:36px;font-weight:700;text-transform:capitalize;color:var(--accent)}.aq.bad{color:var(--warn)}
+  .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.mt b{display:block;font-size:21px}.mt span{font-size:12px;color:var(--soft);font-weight:600}
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;font-size:12px;color:var(--soft);font-weight:600}
+  svg.sp{width:100%;height:36px;display:block}
+  .big{font-size:38px;font-weight:600;letter-spacing:-1px;line-height:1}.sub{font-size:15px;color:var(--mid);margin-top:8px}
+  .room{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--line);margin-right:6px}.dot.on{background:var(--accent)}
+  .zones{display:flex;gap:8px}.z{flex:1;text-align:center;padding:10px 0;border-radius:12px;background:var(--bg);font-weight:600;color:var(--mid)}.z.on{background:var(--accent);color:#fff}
+  .pet{display:flex;gap:14px;align-items:center}.pet .ph{width:96px;height:72px;border-radius:12px;background:#DAD6CE center/cover no-repeat;flex-shrink:0}
+  .cams{display:grid;grid-template-columns:repeat(var(--n,6),1fr);gap:12px}
+  .cam{position:relative;border-radius:14px;overflow:hidden;background:#DAD6CE;height:15vh}.cam img{width:100%;height:100%;object-fit:cover}
+  .cam .cap{position:absolute;left:0;right:0;bottom:0;padding:16px 10px 7px;font-size:13px;font-weight:600;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.6))}
+  .foot{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><div><div class="clock" id="clock">--:--</div><div class="date" id="date"></div></div><div class="hwx" id="wx"></div></header>
+  <div class="alerts" id="alerts"></div>
+  <main><div class="card" id="cal"><p class="lab">Calendar</p></div><div class="tiles" id="tiles"></div></main>
+  <div><div class="cams" id="cams"></div><div class="foot"><span id="net"></span><span id="upd"></span></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id), T=window.HubTiles, esc=T.esc;
+let LOC;
+const hm=d=>d.toLocaleTimeString(LOC,{hour:'numeric',minute:'2-digit'});
+const MARK={family:'●',kids:'◆',holiday:'○',other:'·'};
+function tick(){const n=new Date(); $('clock').textContent=hm(n); $('date').textContent=n.toLocaleDateString(LOC,{weekday:'long',month:'long',day:'numeric'});}
+function onDay(e,d){const ds=d.toISOString().slice(0,10); if(e.allday) return e.start<=ds&&e.end>ds; const s=new Date(d);s.setHours(0,0,0,0);const n=new Date(s);n.setDate(s.getDate()+1);return new Date(e.start)<n&&new Date(e.end)>s;}
+function cal(evs){const now=new Date(); let h='<p class="lab">Calendar</p>';
+  for(let i=0;i<5;i++){const d=new Date(now);d.setDate(now.getDate()+i);const l=evs.filter(e=>onDay(e,d)).sort((a,b)=>(b.allday-a.allday)||(new Date(a.start)-new Date(b.start)));
+    h+=`<div class="day"><h3>${i?esc(d.toLocaleDateString(LOC,{weekday:'long',month:'short',day:'numeric'})):'Today'}</h3>`+(l.length?l.slice(0,i?3:6).map(e=>`<div class="ev ${!e.allday&&new Date(e.end)<now?'past':''}"><div class="t">${e.allday?'All day':esc(hm(new Date(e.start)))}</div><div class="m">${MARK[e.kind]||''}</div><div>${esc(e.title)}</div></div>`).join(''):'<div class="none">Nothing planned</div>')+'</div>';}
+  $('cal').innerHTML=h;}
+async function load(){
+  try{
+    const s=await (await fetch('/api/summary',{cache:'no-store'})).json(); if(s.error) throw new Error(s.error);
+    LOC=s.locale||undefined; document.title=s.productName||'Home';
+    $('wx').innerHTML=T.weather(s.weather,LOC); $('alerts').innerHTML=(s.alerts||[]).map(a=>`<span class="alert">${esc(a)}</span>`).join('');
+    cal(s.events||[]);
+    const pets=(s.pets||[]).map(p=>{const h=T.pets([p],null,hm)[0]; return p.has_photo?h.replace('<div class="pet">',`<div class="pet"><div class="ph" style="background-image:url(/api/pet/${encodeURIComponent(p.name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,''))}?t=${Date.now()})"></div>`):h;});
+    $('tiles').innerHTML=Object.values(s.tiles||{}).map(t=>T.render(t,s)).concat(pets).filter(Boolean).map(h=>`<div class="card">${h}</div>`).join('');
+    const cams=(s.cameras||[]).slice(0,6); document.documentElement.style.setProperty('--n',Math.max(cams.length,1));
+    $('cams').innerHTML=cams.map(c=>`<div class="cam"><img src="/api/cam/${encodeURIComponent(c.slug)}?t=${Date.now()}" onerror="this.style.display='none'"><div class="cap">${esc(c.name)}${c.last?' · '+esc(T.ago(c.last)):''}</div></div>`).join('');
+    $('net').textContent=s.net?`Internet ${s.net.up?'up':'down'}`:''; $('upd').textContent='Updated '+hm(new Date());
+  }catch(e){ $('upd').textContent='Home Assistant unreachable: '+e.message; }
+  tick();
+}
+tick(); setInterval(tick,15000); load(); setInterval(load,60000);
+</script>
+</body>
+</html>

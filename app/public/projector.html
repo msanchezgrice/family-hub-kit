@@ -1,0 +1,1661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk projector</title>
+<script src="/api/meta?format=js"></script>
+<meta name="theme-color" content="#000000">
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1F2440; --glow:#F0B23E; --amber:#FFC23E; --cyan:#3CEBFF; --warm:#FFF1C9; --laser:#FF4D55;
+    --display:"Bricolage Grotesque",system-ui,sans-serif;
+    --body:"Atkinson Hyperlegible",system-ui,-apple-system,sans-serif;
+    --hand:"Caveat","Bradley Hand","Segoe Print",cursive;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#000;color:#ddd;font:16px/1.4 var(--body);overflow:hidden;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+  body.nocursor,body.nocursor *{cursor:none!important}
+  button,input,select{font:inherit}
+  [hidden]{display:none!important}
+
+  /* the projected layer: black = no light on the desk */
+  #layer{position:fixed;inset:0;width:100vw;height:100vh;display:block;pointer-events:none}
+  #layer.blank{visibility:hidden}
+  .pulse{transform-box:fill-box;transform-origin:center;animation:pulse 1.8s ease-out infinite}
+  .pulse.p2{animation-delay:.9s}
+  @keyframes pulse{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.55);opacity:0}}
+  .fade-in{animation:fadein .5s ease forwards;opacity:0}
+  @keyframes fadein{to{opacity:1}}
+  @media (prefers-reduced-motion:reduce){.pulse{animation:none;opacity:0}}
+
+  /* tiny status dot + dim live transcript */
+  #dot{position:fixed;right:14px;bottom:14px;width:12px;height:12px;border-radius:50%;background:#5a4a20;opacity:.55;pointer-events:none;transition:background .2s,opacity .2s}
+  #dot.listening{background:var(--cyan);opacity:1;animation:blink 1s infinite}
+  #dot.thinking{background:var(--amber);opacity:1;animation:blink .6s infinite}
+  #dot.speaking{background:#7CFF8A;opacity:.9}
+  #dot.error{background:var(--laser);opacity:1}
+  #dot.calibrating{background:#fff;opacity:.6;animation:blink .4s infinite}
+  /* live session: cyan = streaming mic+camera to Google. The ring keeps pulsing in every live state. */
+  #dot.live{background:var(--cyan);opacity:1;width:16px;height:16px;right:12px;bottom:12px}
+  #dot.stream::after{content:"";position:absolute;inset:-7px;border:3px solid var(--cyan);border-radius:50%;animation:streamring 1.6s ease-out infinite}
+  @keyframes streamring{0%{transform:scale(.7);opacity:.95}100%{transform:scale(1.9);opacity:0}}
+  #liveTag{position:fixed;right:38px;bottom:11px;color:var(--cyan);font:700 13px var(--body);letter-spacing:.12em;opacity:.8;pointer-events:none}
+  @keyframes blink{50%{opacity:.25}}
+  #live{position:fixed;left:50%;bottom:2.2vh;transform:translateX(-50%);max-width:80vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#6d6d6d;font:600 2.3vmin var(--body);pointer-events:none}
+  #live.err{color:#8a3a3a}
+  .hidecap #dot,.hidecap #live,.hidecap #gear,.hidecap #liveTag{visibility:hidden}
+
+  /* gear (appears on mouse move) */
+  #gear{position:fixed;top:12px;right:12px;width:44px;height:44px;border-radius:50%;border:2px solid #444;background:#000;color:#999;font-size:22px;line-height:40px;text-align:center;cursor:pointer;opacity:0;transition:opacity .3s;pointer-events:none}
+  #gear.show{opacity:1;pointer-events:auto}
+
+  /* start overlays */
+  .ov{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:30}
+  .card{max-width:620px}
+  .eyebrow{font-weight:700;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#8a8a8a}
+  h1{font-family:var(--display);font-weight:800;letter-spacing:-.02em;font-size:clamp(36px,6vw,64px);margin:6px 0 10px;color:var(--warm)}
+  .card p{color:#aaa;margin:0 0 22px;font-size:18px}
+  .big{border:0;background:var(--glow);color:var(--ink);font:800 26px var(--display);padding:20px 60px;border-radius:999px;cursor:pointer}
+  .ovsmall{color:#777;font:600 22px var(--body)}
+  .ovsmall b{color:var(--warm)}
+  .err{color:#ff8b8b;margin-top:16px;font-size:16px}
+  a{color:var(--glow)}
+
+  /* settings panel (also projected, so light text on black) */
+  #panel{position:fixed;top:4vh;left:50%;transform:translateX(-50%);width:min(760px,94vw);max-height:92vh;overflow:auto;background:#000;border:2px solid #3a3a3a;border-radius:18px;padding:18px 20px;z-index:20;color:#ccc}
+  #panel h2{font:800 22px var(--display);margin:0 0 10px;color:var(--warm);display:flex;justify-content:space-between;align-items:center}
+  #panel .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+  #panel label{color:#999;min-width:120px}
+  #panel select,#panel input[type=text]{background:#111;color:#eee;border:1px solid #444;border-radius:10px;padding:8px 10px;min-height:40px}
+  #panel input[type=text]{flex:1;min-width:200px}
+  #panel button{background:#1b1b1b;color:#eee;border:1px solid #555;border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}
+  #panel button.pri{background:var(--glow);color:var(--ink);border-color:var(--glow);font-weight:700}
+  #panel .info{font-size:13px;color:#888;white-space:pre-wrap}
+  #panel .keys{font-size:13px;color:#777}
+  #manualBox{margin-top:10px;border-top:1px solid #333;padding-top:10px}
+  #manualWrap{position:relative;display:inline-block;max-width:100%}
+  #manualImg{display:block;max-width:100%;max-height:52vh;cursor:crosshair}
+  .mk{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid var(--cyan);border-radius:50%;pointer-events:none;color:var(--cyan);font:700 12px var(--body);text-align:center;line-height:18px}
+</style>
+</head>
+<body class="nocursor">
+<svg id="layer" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g id="marks"></g>
+  <g id="cal"></g>
+</svg>
+<div id="dot" aria-hidden="true"></div>
+<div id="liveTag" hidden>LIVE</div>
+<div id="live" aria-live="polite"></div>
+<button id="gear" title="Settings (S)" aria-label="Settings">&#9881;</button>
+<video id="cam" playsinline muted autoplay hidden></video>
+
+<div class="ov" id="start" hidden>
+  <div class="card">
+    <div class="eyebrow" data-brand>Family Hub</div>
+    <h1>Desk projector</h1>
+    <p>Point the projector and a camera down at the desk. Press Start, allow the camera and microphone, and I'll line myself up with the paper. Then hold <b>Space</b> (or a big button) and ask.</p>
+    <button class="big" id="startBtn">Start</button>
+    <div class="err" id="startErr" hidden></div>
+    <p style="margin-top:22px;font-size:14px"><a href="/">Back to the hub</a></p>
+  </div>
+</div>
+<div class="ov" id="resume" hidden><div class="ovsmall" id="resumeMsg">Press any key or click to start</div></div>
+<div class="ov" id="signin" hidden><div class="card"><h1>Sign in first</h1><p>This projector isn't signed in yet.</p><a class="big" href="/" style="text-decoration:none;display:inline-block">Sign in</a></div></div>
+
+<div id="panel" hidden>
+  <h2>Projector settings <button id="closePanel" aria-label="Close">Close (Esc)</button></h2>
+  <div class="row"><label for="camSel">Camera</label><select id="camSel"></select><button id="camRefresh">Refresh list</button></div>
+  <video id="camPrev" muted playsinline autoplay style="display:block;width:100%;max-height:38vh;object-fit:contain;background:#111;border-radius:10px;margin:6px 0 10px"></video>
+  <div class="row"><label for="modeSel">Helper</label>
+    <select id="modeSel"><option value="homework">Homework</option><option value="soldering">Soldering</option></select>
+    <label for="orientSel" style="min-width:0;margin-left:10px">Hint text</label>
+    <select id="orientSel"><option value="projector">Upright for the projector</option><option value="camera">Follow the camera</option></select>
+  </div>
+  <div class="row"><label for="engineSel">Talking</label>
+    <select id="engineSel"><option value="live">Live (Gemini): always-on tutor</option><option value="classic">Classic (Claude ask): hold Space</option></select>
+    <label for="presenceSel" style="min-width:0;margin-left:10px">Start on presence</label>
+    <select id="presenceSel"><option value="on">On</option><option value="off">Off</option></select>
+  </div>
+  <div class="row"><label for="micSel">Microphone</label><select id="micSel"></select>
+    <label for="spkSel" style="min-width:0;margin-left:10px">Speaker</label><select id="spkSel"></select></div>
+  <div class="row"><label for="hoursFrom">Active hours</label>
+    <input type="time" id="hoursFrom" style="background:#111;color:#eee;border:1px solid #444;border-radius:10px;padding:6px"> to
+    <input type="time" id="hoursTo" style="background:#111;color:#eee;border:1px solid #444;border-radius:10px;padding:6px">
+    <label for="greetSel" style="min-width:0;margin-left:10px">Greeting</label>
+    <select id="greetSel"><option value="spoken">Say hello</option><option value="silent">Silent</option></select>
+  </div>
+  <div class="row"><label for="sensSel">Presence</label>
+    <select id="sensSel"><option value="low">Low sensitivity</option><option value="medium">Medium</option><option value="high">High sensitivity</option></select>
+    <select id="zoneSel"><option value="all">Whole camera view</option><option value="center">Middle of the desk</option><option value="near">Near edge (bottom half)</option></select>
+  </div>
+  <div class="row"><label for="quietSel">End after quiet</label>
+    <select id="quietSel"><option value="0.5">30 seconds</option><option value="1">1 minute</option><option value="2">2 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option></select>
+    <label for="capSel" style="min-width:0;margin-left:10px">Daily cap</label>
+    <select id="capSel"><option value="30">30 min</option><option value="60">60 min</option><option value="120">120 min</option><option value="180">180 min</option></select>
+  </div>
+  <div class="row"><label for="fpsSel">Camera to tutor</label>
+    <select id="fpsSel"><option value="0.5">1 picture / 2 s</option><option value="1">1 picture / s</option><option value="2">2 pictures / s (above the documented 1/s)</option></select>
+    <label for="bargeSel" style="min-width:0;margin-left:10px">Interrupting</label>
+    <select id="bargeSel"><option value="on">Kid can talk over it</option><option value="off">Mute mic while it talks (echo-proof)</option></select>
+    <label for="mirrorSel" style="min-width:0;margin-left:10px">iPad mirror</label>
+    <select id="mirrorSel"><option value="on">On</option><option value="off">Off</option></select>
+  </div>
+  <div class="row"><label for="voiceSel">Voice</label>
+    <select id="voiceSel"><option value="auto">Auto</option><option value="browser">This browser</option><option value="cloud">Cloud voice</option></select>
+    <label for="hearSel" style="min-width:0;margin-left:10px">Listening</label>
+    <select id="hearSel"><option value="auto">Auto</option><option value="browser">This browser</option><option value="cloud">Record and upload</option></select>
+  </div>
+  <div class="row"><button class="pri" id="calBtn">Recalibrate (C)</button><button id="manualBtn">Manual calibration</button><button id="clearBtn">Clear marks (X)</button><button id="demoBtn">Test marks</button><button id="fsBtn">Full screen</button><button id="reloadBtn">Reload</button></div>
+  <form class="row" id="askForm" autocomplete="off"><input type="text" id="askInput" maxlength="500" placeholder="Type a question to test…"><button class="pri" type="submit">Ask</button></form>
+  <div class="info" id="info"></div>
+  <div class="keys">Live: press Space (or the big button) to start; hold it 3 s to stop; a tap while it talks stops the talking. Classic: hold Space to talk. S settings · C calibrate · X clear · Esc close</div>
+  <div id="manualBox" hidden>
+    <div class="info" id="manualMsg"></div>
+    <div id="manualWrap"><img id="manualImg" alt="Camera view with the four calibration dots"></div>
+    <div class="row"><button id="manualUndo">Undo</button><button id="manualCancel">Cancel</button></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const cam = $('cam'), layer = $('layer'), gMarks = $('marks'), gCal = $('cal');
+  const COLORS = ['#FFC23E', '#3CEBFF', '#FFC23E', '#3CEBFF', '#FFC23E', '#3CEBFF'];
+  const WARM = '#FFF1C9';
+  const MAX_SEND = 2048, JPEG_Q = 0.85, MAX_B64 = Math.floor(3 * 1024 * 1024 / 3) * 4, HIST = 4;
+  const IDLE_CLEAR_MS = 5 * 60e3, RELOAD_GUARD_MS = 10 * 60e3, MAX_FAILS = 5;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const frames = (n = 2) => new Promise((r) => { const step = () => (--n <= 0 ? r() : requestAnimationFrame(step)); requestAnimationFrame(step); });
+  const store = {
+    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+
+  const S = {
+    settings: Object.assign({ started: false, camId: '', camLabel: '', mode: 'homework', textOrient: 'projector', voice: 'auto', hear: 'auto',
+      engine: 'live', micId: '', micLabel: '', spkId: '', spkLabel: '', fps: 1, presence: true, sens: 'medium', zone: 'all',
+      hoursFrom: '07:00', hoursTo: '21:00', greet: 'spoken', quietMin: 2, capMin: 120, bargeIn: true, mirror: true }, (window.HUB && HUB.projector) || {}, store.get('proj.settings', {})),
+    cal: store.get('proj.cal', null),   // {H, camW, camH, projW, projH, err, n, at, manual}
+    stream: null, running: false, busy: false, calibrating: false, history: [],
+    resp: null, shot: null, lastActivity: Date.now(), bootAt: Date.now(),
+    fails: 0, camFailSince: 0, status: 'idle', lastError: '', blanking: false,
+  };
+  const saveSettings = () => store.set('proj.settings', S.settings);
+
+  // =====================================================================================
+  // Homography math (camera px -> projector CSS px). Normalized DLT, least squares over all
+  // pairs: the solution is the eigenvector of A^T A with the smallest eigenvalue (Jacobi).
+  // =====================================================================================
+  function applyH(H, x, y) {
+    const w = H[6] * x + H[7] * y + H[8];
+    return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w];
+  }
+  function mul3(A, B) {
+    const C = new Array(9).fill(0);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) C[i * 3 + j] += A[i * 3 + k] * B[k * 3 + j];
+    return C;
+  }
+  function inv3(m) {
+    const [a, b, c, d, e, f, g, h, i] = m;
+    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+    const det = a * A + b * B + c * C;
+    if (!det) return null;
+    return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+  }
+  function normT(pts) {
+    let mx = 0, my = 0; for (const [x, y] of pts) { mx += x; my += y; } mx /= pts.length; my /= pts.length;
+    let d = 0; for (const [x, y] of pts) d += Math.hypot(x - mx, y - my); d = d / pts.length || 1;
+    const s = Math.SQRT2 / d;
+    return [s, 0, -s * mx, 0, s, -s * my, 0, 0, 1];
+  }
+  function jacobiSmallest(M, n) {   // symmetric n x n (flat) -> eigenvector of smallest eigenvalue
+    const a = M.slice(), v = new Array(n * n).fill(0);
+    for (let i = 0; i < n; i++) v[i * n + i] = 1;
+    for (let sweep = 0; sweep < 100; sweep++) {
+      let off = 0; for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p * n + q] ** 2;
+      if (off < 1e-22) break;
+      for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+        const apq = a[p * n + q]; if (Math.abs(apq) < 1e-300) continue;
+        const app = a[p * n + p], aqq = a[q * n + q];
+        const th = (aqq - app) / (2 * apq);
+        const t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1));
+        const c = 1 / Math.sqrt(t * t + 1), s = t * c;
+        for (let k = 0; k < n; k++) { const akp = a[k * n + p], akq = a[k * n + q]; a[k * n + p] = c * akp - s * akq; a[k * n + q] = s * akp + c * akq; }
+        for (let k = 0; k < n; k++) { const apk = a[p * n + k], aqk = a[q * n + k]; a[p * n + k] = c * apk - s * aqk; a[q * n + k] = s * apk + c * aqk; }
+        for (let k = 0; k < n; k++) { const vkp = v[k * n + p], vkq = v[k * n + q]; v[k * n + p] = c * vkp - s * vkq; v[k * n + q] = s * vkp + c * vkq; }
+      }
+    }
+    let best = 0; for (let i = 1; i < n; i++) if (a[i * n + i] < a[best * n + best]) best = i;
+    return Array.from({ length: n }, (_, k) => v[k * n + best]);
+  }
+  // pairs: [[[camX, camY], [projX, projY]], ...] (>= 4). Returns {H, rms, max, errors} or null.
+  function fitHomography(pairs) {
+    if (!pairs || pairs.length < 4) return null;
+    const src = pairs.map((p) => p[0]), dst = pairs.map((p) => p[1]);
+    const Ts = normT(src), Td = normT(dst);
+    const M = new Array(81).fill(0);
+    const addRow = (r) => { for (let i = 0; i < 9; i++) if (r[i]) for (let j = 0; j < 9; j++) M[i * 9 + j] += r[i] * r[j]; };
+    for (let k = 0; k < pairs.length; k++) {
+      const [x, y] = applyH(Ts, src[k][0], src[k][1]);
+      const [u, v] = applyH(Td, dst[k][0], dst[k][1]);
+      addRow([-x, -y, -1, 0, 0, 0, u * x, u * y, u]);
+      addRow([0, 0, 0, -x, -y, -1, v * x, v * y, v]);
+    }
+    const hn = jacobiSmallest(M, 9);
+    const TdInv = inv3(Td); if (!TdInv) return null;
+    let H = mul3(mul3(TdInv, hn), Ts);
+    if (!H.every(Number.isFinite) || Math.abs(H[8]) < 1e-12) return null;
+    H = H.map((x) => x / H[8]);
+    const errors = pairs.map(([c, p]) => { const [x, y] = applyH(H, c[0], c[1]); return Math.hypot(x - p[0], y - p[1]); });
+    const rms = Math.sqrt(errors.reduce((s, e) => s + e * e, 0) / errors.length);
+    return { H, rms, max: Math.max(...errors), errors };
+  }
+  // One robust pass: refit without the worst pair if it is a clear outlier.
+  function fitRobust(pairs) {
+    let fit = fitHomography(pairs);
+    if (!fit || pairs.length < 6) return fit && { ...fit, used: pairs.length };
+    const sorted = fit.errors.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+    const worst = fit.errors.indexOf(fit.max);
+    if (fit.max > Math.max(8, 3 * med)) {
+      const keep = pairs.filter((_, i) => i !== worst);
+      const f2 = fitHomography(keep); if (f2) return { ...f2, used: keep.length, dropped: 1 };
+    }
+    return { ...fit, used: pairs.length };
+  }
+
+  // =====================================================================================
+  // Status / live text
+  // =====================================================================================
+  // While a live session is up, 'idle' from the classic code means "back to the live state".
+  function setStatus(s) {
+    if (s === 'idle' && typeof LV !== 'undefined' && LV.state !== 'idle') s = liveStatus();
+    S.status = s;
+    const streaming = typeof LV !== 'undefined' && LV.streaming;
+    $('dot').className = (s === 'idle' ? '' : s) + (streaming ? ' stream' : '');
+    $('liveTag').hidden = !streaming;
+  }
+  let liveTimer = 0;
+  function live(text, err, ms) {
+    clearTimeout(liveTimer);
+    $('live').textContent = text || ''; $('live').classList.toggle('err', !!err);
+    if (ms) liveTimer = setTimeout(() => { $('live').textContent = ''; }, ms);
+  }
+  function fail(msg, speakIt) {
+    S.lastError = msg; setStatus('error'); live(msg, true, 8000);
+    if (speakIt) speak(msg, true);
+    setTimeout(() => { if (S.status === 'error') setStatus('idle'); }, 6000);
+    renderInfo();
+  }
+
+  // =====================================================================================
+  // Camera
+  // =====================================================================================
+  async function listCameras() {
+    try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'); } catch { return []; }
+  }
+  async function openStream(id) {
+    const v = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    if (id) v.deviceId = { exact: id };
+    return navigator.mediaDevices.getUserMedia({ video: v, audio: false });
+  }
+  async function startCamera() {
+    if (S.stream) S.stream.getTracks().forEach((t) => t.stop());
+    let stream = null, id = S.settings.camId;
+    if (id) { try { stream = await openStream(id); } catch (e) { if (e?.name === 'NotAllowedError') throw e; } }
+    if (!stream && S.settings.camLabel) {   // device ids can change across reboots; match by label
+      const m = (await listCameras()).find((d) => d.label === S.settings.camLabel);
+      if (m) { try { stream = await openStream(m.deviceId); } catch (e) { if (e?.name === 'NotAllowedError') throw e; } }
+    }
+    if (!stream) stream = await openStream('');
+    S.stream = stream;
+    const track = stream.getVideoTracks()[0];
+    const st = track?.getSettings?.() || {};
+    if (st.deviceId) S.settings.camId = st.deviceId;
+    if (track?.label) S.settings.camLabel = track.label;
+    saveSettings();
+    track?.addEventListener('ended', () => { live('Camera disconnected. Retrying…', true); scheduleCamRetry(); });
+    cam.srcObject = stream;
+    await cam.play().catch(() => {});
+    for (let i = 0; i < 50 && !(cam.videoWidth && cam.readyState >= 2); i++) await sleep(100);
+    if (!cam.videoWidth) throw Object.assign(new Error('no frames'), { name: 'NoFrames' });
+    S.camFailSince = 0;
+    return { w: cam.videoWidth, h: cam.videoHeight };
+  }
+  let camRetry = 0;
+  function scheduleCamRetry() {
+    if (camRetry) return;
+    if (!S.camFailSince) S.camFailSince = Date.now();
+    setStatus('error');
+    camRetry = setTimeout(async () => {
+      camRetry = 0;
+      try { await startCamera(); setStatus('idle'); live('', false); checkCalibration(); }
+      catch { if (Date.now() - S.camFailSince > 5 * 60e3) guardedReload('camera'); else scheduleCamRetry(); }
+    }, 3000);
+  }
+  // Watchdog: frames must keep advancing.
+  let lastT = -1, stalledSince = 0;
+  setInterval(() => {
+    if (!S.running || camRetry || S.calibrating) return;
+    const tr = S.stream?.getVideoTracks()[0];
+    if (!tr || tr.readyState === 'ended') return scheduleCamRetry();
+    if (cam.currentTime === lastT) { if (!stalledSince) stalledSince = Date.now(); else if (Date.now() - stalledSince > 15000) { stalledSince = 0; scheduleCamRetry(); } }
+    else { stalledSince = 0; lastT = cam.currentTime; }
+  }, 5000);
+
+  const nextVideoFrame = () => new Promise((r) => {
+    if (cam.requestVideoFrameCallback) { let done = false; cam.requestVideoFrameCallback(() => { done = true; r(); }); setTimeout(() => { if (!done) r(); }, 120); }
+    else setTimeout(r, 50);
+  });
+
+  // =====================================================================================
+  // Calibration: flash dots, find them in the camera, fit camera->projector homography.
+  // =====================================================================================
+  const anaCanvas = document.createElement('canvas');
+  const anaCtx = anaCanvas.getContext('2d', { willReadFrequently: true });
+  function anaScale() { return Math.min(1, 1280 / Math.max(cam.videoWidth, cam.videoHeight)); }
+  async function grabLuma(n) {
+    const s = anaScale(), w = Math.round(cam.videoWidth * s), h = Math.round(cam.videoHeight * s);
+    anaCanvas.width = w; anaCanvas.height = h;
+    const acc = new Float32Array(w * h);
+    for (let k = 0; k < n; k++) {
+      await nextVideoFrame();
+      anaCtx.drawImage(cam, 0, 0, w, h);
+      const d = anaCtx.getImageData(0, 0, w, h).data;
+      for (let i = 0, j = 0; i < acc.length; i++, j += 4) acc[i] += 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+    }
+    for (let i = 0; i < acc.length; i++) acc[i] /= n;
+    return { data: acc, w, h, s };
+  }
+  // Strongest bright blob in (img - base), compensating for global exposure drift.
+  function findBlob(img, base) {
+    const { w, h } = img, N = w * h, d = new Float32Array(N);
+    const sample = [];
+    for (let i = 0; i < N; i++) { d[i] = img.data[i] - base.data[i]; if (i % 13 === 0) sample.push(d[i]); }
+    sample.sort((a, b) => a - b);
+    const med = sample[sample.length >> 1] || 0;
+    let max = -1e9, at = 0;
+    for (let i = 0; i < N; i++) { d[i] -= med; if (d[i] > max) { max = d[i]; at = i; } }
+    if (max < 18) return { ok: false, why: 'weak', peak: max };
+    const thr = Math.max(10, 0.45 * max);
+    const seen = new Uint8Array(N), stack = [at]; seen[at] = 1;
+    let sw = 0, sx = 0, sy = 0, area = 0;
+    while (stack.length) {
+      const i = stack.pop(), x = i % w, y = (i - x) / w, wt = d[i] - thr * 0.5;
+      sw += wt; sx += wt * x; sy += wt * y; area++;
+      if (area > 0.03 * N) return { ok: false, why: 'too big', peak: max };
+      const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+      for (const j of nb) if (j >= 0 && !seen[j] && d[j] > thr) { seen[j] = 1; stack.push(j); }
+    }
+    if (area < 3) return { ok: false, why: 'tiny', peak: max };
+    // camera native px; +0.5 converts pixel index to pixel centre
+    return { ok: true, x: (sx / sw + 0.5) / img.s, y: (sy / sw + 0.5) / img.s, peak: max, area };
+  }
+  function svgEl(tag, attrs, parent) {
+    const el = document.createElementNS(NS, tag);
+    for (const k in attrs) if (attrs[k] != null) el.setAttribute(k, attrs[k]);
+    if (parent) parent.append(el);
+    return el;
+  }
+  function gridPoints(W, H) {
+    const pts = []; const ix = 0.1, iy = 0.1;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) pts.push([W * (ix + c * (1 - 2 * ix) / 2), H * (iy + r * (1 - 2 * iy) / 2)]);
+    return pts;
+  }
+  async function calibrate() {
+    if (S.calibrating || !cam.videoWidth) return { ok: false, why: 'no camera' };
+    S.calibrating = true; setStatus('calibrating');
+    const prevMarks = gMarks.style.display; gMarks.style.display = 'none';
+    document.body.classList.add('hidecap'); live('');
+    const W = innerWidth, H = innerHeight, R = Math.round(0.01 * Math.max(W, H));
+    let result;
+    try {
+      gCal.innerHTML = '';
+      await frames(2); await sleep(500);
+      const base = await grabLuma(3);
+      const pairs = [], detail = [];
+      for (const [px, py] of gridPoints(W, H)) {
+        gCal.innerHTML = '';
+        svgEl('circle', { cx: px, cy: py, r: R, fill: '#fff', class: 'caldot' }, gCal);
+        await frames(2); await sleep(380);
+        const img = await grabLuma(2);
+        const b = findBlob(img, base);
+        detail.push({ p: [px, py], ...b });
+        if (b.ok) pairs.push([[b.x, b.y], [px, py]]);
+        gCal.innerHTML = '';
+        await frames(1); await sleep(120);
+      }
+      const fit = pairs.length >= 4 ? fitRobust(pairs) : null;
+      if (!fit) {
+        result = { ok: false, why: `found ${pairs.length} of 9 dots`, n: pairs.length, detail };
+      } else {
+        S.cal = { H: fit.H, camW: cam.videoWidth, camH: cam.videoHeight, projW: W, projH: H, err: +fit.rms.toFixed(2), max: +fit.max.toFixed(2), n: fit.used, at: new Date().toISOString(), manual: false };
+        store.set('proj.cal', S.cal);
+        // verification: rings at the detected camera points mapped through H
+        for (const [[cx, cy]] of pairs) {
+          const [x, y] = applyH(fit.H, cx, cy);
+          svgEl('circle', { cx: x, cy: y, r: R * 1.6, fill: 'none', stroke: '#3CEBFF', 'stroke-width': 4, class: 'verify' }, gCal);
+        }
+        result = { ok: true, H: fit.H, n: fit.used, rms: fit.rms, max: fit.max, detail };
+        setTimeout(() => { gCal.querySelectorAll('.verify').forEach((e) => e.remove()); }, 2500);
+      }
+    } catch (e) {
+      result = { ok: false, why: e?.message || 'error' };
+    } finally {
+      document.body.classList.remove('hidecap');
+      gMarks.style.display = prevMarks;
+      S.calibrating = false;
+    }
+    if (result.ok) { setStatus('idle'); live(`Lined up (${result.n} points, ${result.rms.toFixed(1)} px)`, false, 4000); }
+    else fail(`Calibration failed: ${result.why}. Dim the room light or press C to try again.`);
+    if (S.shot && S.resp) redraw();
+    renderInfo();
+    return result;
+  }
+  function calValid() {
+    const c = S.cal;
+    return !!(c && Array.isArray(c.H) && c.H.length === 9 && c.projW === innerWidth && c.projH === innerHeight && c.camW === cam.videoWidth && c.camH === cam.videoHeight);
+  }
+  function checkCalibration() { if (S.running && !S.calibrating && !S.busy && cam.videoWidth && !calValid()) calibrate(); }
+  let resizeT = 0;
+  addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.resp) redraw(); checkCalibration(); }, 1500); });
+  cam.addEventListener('resize', () => setTimeout(checkCalibration, 1000));
+
+  // ---------------- manual calibration: adult clicks the 4 projected corner dots in the camera image
+  const manual = { pts: [], targets: [], scale: 1 };
+  async function startManual() {
+    if (!cam.videoWidth) return;
+    $('panel').hidden = true;
+    const W = innerWidth, H = innerHeight, R = Math.round(0.012 * Math.max(W, H));
+    const tg = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]].map(([a, b]) => [W * a, H * b]);
+    gCal.innerHTML = ''; gMarks.style.display = 'none'; document.body.classList.add('hidecap');
+    tg.forEach(([x, y], i) => {
+      svgEl('circle', { cx: x, cy: y, r: R, fill: '#fff' }, gCal);
+      const t = svgEl('text', { x: x + R * 1.6, y: y + R * 0.6, fill: '#fff', 'font-size': R * 2, 'font-family': 'sans-serif', 'font-weight': 700 }, gCal); t.textContent = String(i + 1);
+    });
+    await frames(2); await sleep(600);
+    const c = document.createElement('canvas'); c.width = cam.videoWidth; c.height = cam.videoHeight;
+    c.getContext('2d').drawImage(cam, 0, 0);
+    gCal.innerHTML = ''; gMarks.style.display = ''; document.body.classList.remove('hidecap');
+    manual.pts = []; manual.targets = tg;
+    $('manualImg').src = c.toDataURL('image/jpeg', 0.85);
+    $('manualBox').hidden = false; $('panel').hidden = false;
+    manualMsg();
+  }
+  function manualMsg() {
+    const names = ['top-left (1)', 'top-right (2)', 'bottom-right (3)', 'bottom-left (4)'];
+    $('manualMsg').textContent = manual.pts.length < 4 ? `Click the ${names[manual.pts.length]} dot in the camera picture.` : '';
+    $('manualWrap').querySelectorAll('.mk').forEach((e) => e.remove());
+    const img = $('manualImg'), k = img.clientWidth / (img.naturalWidth || 1);
+    manual.pts.forEach(([x, y], i) => { const m = document.createElement('div'); m.className = 'mk'; m.style.left = x * k + 'px'; m.style.top = y * k + 'px'; m.textContent = i + 1; $('manualWrap').append(m); });
+  }
+  $('manualImg').addEventListener('click', (e) => {
+    const img = e.currentTarget, r = img.getBoundingClientRect(), k = img.naturalWidth / r.width;
+    manual.pts.push([(e.clientX - r.left) * k, (e.clientY - r.top) * k]);
+    manualMsg();
+    if (manual.pts.length === 4) {
+      const fit = fitHomography(manual.pts.map((c, i) => [c, manual.targets[i]]));
+      if (!fit) { manual.pts = []; manualMsg(); $('manualMsg').textContent = 'Those points do not make a shape I can use. Try again.'; return; }
+      S.cal = { H: fit.H, camW: cam.videoWidth, camH: cam.videoHeight, projW: innerWidth, projH: innerHeight, err: 0, n: 4, at: new Date().toISOString(), manual: true };
+      store.set('proj.cal', S.cal);
+      $('manualBox').hidden = true; renderInfo();
+      live('Manual calibration saved.', false, 4000);
+      if (S.resp) redraw();
+    }
+  });
+  $('manualUndo').addEventListener('click', () => { manual.pts.pop(); manualMsg(); });
+  $('manualCancel').addEventListener('click', () => { $('manualBox').hidden = true; });
+
+  // =====================================================================================
+  // Mapping + marks
+  // =====================================================================================
+  function mapCam(x, y) {
+    if (S.cal?.H) return applyH(S.cal.H, x, y);
+    // uncalibrated fallback: assume the camera sees exactly the projected area
+    const cw = S.shot?.w || cam.videoWidth || 1, ch = S.shot?.h || cam.videoHeight || 1;
+    return [x / cw * innerWidth, y / ch * innerHeight];
+  }
+  const vmin = () => Math.min(innerWidth, innerHeight);
+  const sw = () => Math.max(5, Math.min(14, vmin() * 0.0075));
+  function clearMarks() { gMarks.innerHTML = ''; S.resp = null; mirrorClear(); }
+
+  function drawOn(el, delay, dur, instant) {
+    const len = el.getTotalLength ? el.getTotalLength() : 0;
+    if (!len || instant) return;
+    el.style.strokeDasharray = `${len} ${len}`; el.style.strokeDashoffset = len;
+    const a = el.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: dur, delay, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'forwards' });
+    a.onfinish = () => { el.style.strokeDashoffset = 0; el.style.strokeDasharray = 'none'; };
+  }
+  function fadeIn(el, delay, instant) { if (instant) return; el.style.opacity = 0; el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay, fill: 'forwards' }).onfinish = () => { el.style.opacity = 1; }; }
+  function smoothPath(pts) {   // Catmull-Rom -> cubic Bezier
+    if (pts.length < 2) return '';
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+  function roundedPoly(pts, r) {
+    const n = pts.length; let d = '';
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+      const la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]);
+      const ra = Math.min(r, la / 3), rb = Math.min(r, lb / 3);
+      const s = [p[0] + (a[0] - p[0]) * ra / la, p[1] + (a[1] - p[1]) * ra / la];
+      const e = [p[0] + (b[0] - p[0]) * rb / lb, p[1] + (b[1] - p[1]) * rb / lb];
+      d += (i === 0 ? `M${s[0].toFixed(1)},${s[1].toFixed(1)}` : ` L${s[0].toFixed(1)},${s[1].toFixed(1)}`) + ` Q${p[0].toFixed(1)},${p[1].toFixed(1)} ${e[0].toFixed(1)},${e[1].toFixed(1)}`;
+    }
+    return d + ' Z';
+  }
+  function label(g, text, x, y, color, delay, instant, prefer = 'right') {
+    if (!text) return;
+    const fs = vmin() * 0.03;
+    const t = svgEl('text', { x, y, fill: color, 'font-size': fs.toFixed(1), 'font-family': 'Atkinson Hyperlegible, system-ui, sans-serif', 'font-weight': 700, 'dominant-baseline': 'middle', class: 'label' }, g);
+    t.textContent = text;
+    const bb = t.getBBox(), M = 10;
+    let lx = prefer === 'left' ? x - bb.width : x;
+    if (lx + bb.width > innerWidth - M) lx = innerWidth - M - bb.width;
+    if (lx < M) lx = M;
+    const ly = Math.min(innerHeight - M - bb.height / 2, Math.max(M + bb.height / 2, y));
+    t.setAttribute('x', lx.toFixed(1)); t.setAttribute('y', ly.toFixed(1));
+    fadeIn(t, delay, instant);
+  }
+  function revealText(t, delay, dur, instant) {
+    if (instant) return;
+    const bb = t.getBBox();
+    const id = 'clip' + Math.random().toString(36).slice(2, 8);
+    const cp = svgEl('clipPath', { id }, layer.querySelector('defs'));
+    const r = svgEl('rect', { x: bb.x - 4, y: bb.y - bb.height, width: 0, height: bb.height * 3 }, cp);
+    t.setAttribute('clip-path', `url(#${id})`);
+    const t0 = performance.now() + delay;
+    const step = (now) => {
+      const k = Math.min(1, Math.max(0, (now - t0) / dur));
+      r.setAttribute('width', ((bb.width + 8) * k).toFixed(1));
+      if (k < 1) requestAnimationFrame(step); else { t.removeAttribute('clip-path'); cp.remove(); }
+    };
+    requestAnimationFrame(step);
+  }
+
+  // marks: fractions of the image; dims: {w, h} = camera px of the frame they refer to.
+  function drawMarks(resp, dims = {}, opts = {}) {
+    gMarks.innerHTML = '';
+    layer.querySelector('defs').querySelectorAll('clipPath').forEach((e) => e.remove());
+    const marks = Array.isArray(resp?.marks) ? resp.marks.slice(0, 6) : [];
+    const cw = dims.w || S.cal?.camW || cam.videoWidth || 1, ch = dims.h || S.cal?.camH || cam.videoHeight || 1;
+    const P = (fx, fy) => mapCam(fx * cw, fy * ch);
+    const instant = !!opts.instant, W = innerWidth, H = innerHeight, V = vmin(), lw = sw();
+    const placed = [];   // projector points of marks already placed (for arrow tail choice)
+    marks.forEach((m) => { if (Number.isFinite(m?.x) && Number.isFinite(m?.y)) placed.push(P(m.x, m.y)); });
+    const out = [];
+    let ci = 0;
+    marks.forEach((m, i) => {
+      if (!m || typeof m !== 'object') return;
+      const delay = instant ? 0 : 150 + i * 380;
+      const g = svgEl('g', { class: 'mark', 'data-type': m.type, filter: 'url(#glow)' }, gMarks);
+      const color = m.type === 'text' ? WARM : COLORS[ci++ % COLORS.length];
+      const stroke = { fill: 'none', stroke: color, 'stroke-width': lw.toFixed(1), 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+      if (m.type === 'ring' && Number.isFinite(m.x)) {
+        const [x, y] = P(m.x, m.y), r = V * 0.032;
+        const c = svgEl('circle', { cx: x, cy: y, r, ...stroke }, g);
+        svgEl('circle', { cx: x, cy: y, r, ...stroke, 'stroke-width': (lw * 0.6).toFixed(1), class: 'pulse' }, g);
+        svgEl('circle', { cx: x, cy: y, r, ...stroke, 'stroke-width': (lw * 0.6).toFixed(1), class: 'pulse p2' }, g);
+        svgEl('circle', { cx: x, cy: y, r: lw * 0.55, fill: color }, g);
+        drawOn(c, delay, 500, instant);
+        label(g, m.label, x + r + V * 0.015, y - r * 0.6, color, delay + 300, instant);
+        g.dataset.x = x; g.dataset.y = y; out.push({ type: 'ring', x, y });
+      } else if (m.type === 'arrow' && Number.isFinite(m.x)) {
+        const [tx, ty] = P(m.x, m.y);
+        let fx, fy;
+        if (Array.isArray(m.from)) {
+          [fx, fy] = P(m.from[0], m.from[1]);
+          let L = Math.hypot(fx - tx, fy - ty); const ux = (fx - tx) / (L || 1), uy = (fy - ty) / (L || 1);
+          L = Math.min(V * 0.26, Math.max(V * 0.08, L)); fx = tx + ux * L; fy = ty + uy * L;
+        } else {   // pick the tail direction with the most room
+          const L = V * 0.13; let best = -1e9;
+          for (let k = 0; k < 8; k++) {
+            const a = Math.PI * (1.25 + k / 4), cx = tx + Math.cos(a) * L, cy = ty + Math.sin(a) * L;
+            const inb = cx > 20 && cx < W - 20 && cy > 20 && cy < H - 20;
+            let room = 1e4; for (const [px, py] of placed) if (Math.hypot(px - tx, py - ty) > 1) room = Math.min(room, Math.hypot(px - cx, py - cy));
+            const score = (inb ? 0 : -1e6) + Math.min(room, L * 2) + (k === 0 ? 5 : 0);
+            if (score > best) { best = score; fx = cx; fy = cy; }
+          }
+        }
+        const L = Math.hypot(tx - fx, ty - fy), ux = (tx - fx) / L, uy = (ty - fy) / L;
+        const gap = V * 0.012, ex = tx - ux * gap, ey = ty - uy * gap;
+        const bend = L * 0.12, mx = (fx + ex) / 2 - uy * bend, my = (fy + ey) / 2 + ux * bend;
+        const shaft = svgEl('path', { d: `M${fx.toFixed(1)},${fy.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${ex.toFixed(1)},${ey.toFixed(1)}`, ...stroke }, g);
+        // head follows the curve's end tangent
+        const hx = ex - mx, hy = ey - my, hl = Math.hypot(hx, hy) || 1, dx = hx / hl, dy = hy / hl, HL = V * 0.032, A = 0.5;
+        const h1 = [ex - HL * (dx * Math.cos(A) - dy * Math.sin(A)), ey - HL * (dy * Math.cos(A) + dx * Math.sin(A))];
+        const h2 = [ex - HL * (dx * Math.cos(-A) - dy * Math.sin(-A)), ey - HL * (dy * Math.cos(-A) + dx * Math.sin(-A))];
+        const head = svgEl('path', { d: `M${h1[0].toFixed(1)},${h1[1].toFixed(1)} L${ex.toFixed(1)},${ey.toFixed(1)} L${h2[0].toFixed(1)},${h2[1].toFixed(1)}`, ...stroke }, g);
+        drawOn(shaft, delay, 550, instant); drawOn(head, delay + 520, 220, instant);
+        label(g, m.label, fx + (fx < tx ? -V * 0.01 : V * 0.01), fy + (fy < ty ? -V * 0.025 : V * 0.025), color, delay + 300, instant, fx < tx ? 'left' : 'right');
+        g.dataset.x = tx; g.dataset.y = ty; out.push({ type: 'arrow', x: tx, y: ty, tail: [fx, fy] });
+      } else if (m.type === 'box' && Number.isFinite(m.w)) {
+        const x0 = m.x * cw, y0 = m.y * ch, bw = m.w * cw, bh = m.h * ch, pad = Math.max(3, 0.12 * Math.min(bw, bh));
+        const cs = [[x0 - pad, y0 - pad], [x0 + bw + pad, y0 - pad], [x0 + bw + pad, y0 + bh + pad], [x0 - pad, y0 + bh + pad]].map(([a, b]) => mapCam(a, b));
+        const p = svgEl('path', { d: roundedPoly(cs, V * 0.02), ...stroke }, g);
+        drawOn(p, delay, 800, instant);
+        const top = cs[0][1] < cs[3][1];
+        label(g, m.label, cs[0][0], top ? cs[0][1] - V * 0.03 : cs[3][1] + V * 0.03, color, delay + 500, instant);
+        const core = cs.map(([a, b], k) => [a, b]);
+        g.dataset.corners = JSON.stringify(cs.map((q) => q.map((v) => +v.toFixed(1))));
+        out.push({ type: 'box', corners: core, inner: [[x0, y0], [x0 + bw, y0], [x0 + bw, y0 + bh], [x0, y0 + bh]].map(([a, b]) => mapCam(a, b)) });
+      } else if (m.type === 'underline' && Number.isFinite(m.w)) {
+        const a = mapCam(m.x * cw, m.y * ch), b = mapCam((m.x + m.w) * cw, m.y * ch);
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+        const waves = Math.max(2, Math.round(L / (V * 0.035))), amp = V * 0.006, n = waves * 8, pts = [];
+        for (let k = 0; k <= n; k++) { const t = k / n, s = Math.sin(t * waves * Math.PI * 2) * amp; pts.push([a[0] + ux * L * t - uy * s, a[1] + uy * L * t + ux * s]); }
+        const p = svgEl('path', { d: smoothPath(pts), ...stroke }, g);
+        drawOn(p, delay, 600, instant);
+        g.dataset.x = a[0]; g.dataset.y = a[1]; out.push({ type: 'underline', a, b });
+      } else if (m.type === 'text' && m.text) {
+        const [x, y] = P(m.x, m.y);
+        const fs = V * ({ small: 0.036, medium: 0.05, large: 0.068 }[m.size] || 0.05);
+        let ang = 0;
+        if (S.settings.textOrient === 'camera') { const b = P(m.x + 0.05, m.y); ang = Math.atan2(b[1] - y, b[0] - x) * 180 / Math.PI; }
+        const t = svgEl('text', { x, y, fill: WARM, 'font-size': fs.toFixed(1), 'font-family': 'Caveat, Bradley Hand, cursive', 'font-weight': 700, 'dominant-baseline': 'middle', class: 'hint' }, g);
+        t.textContent = String(m.text).slice(0, 40);
+        if (ang) t.setAttribute('transform', `rotate(${ang.toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)})`);
+        else {   // keep upright text on screen
+          const bb = t.getBBox(), M = 12;
+          if (bb.x + bb.width > W - M) t.setAttribute('x', (W - M - bb.width).toFixed(1));
+          if (bb.x < M) t.setAttribute('x', M);
+        }
+        revealText(t, delay, 220 + 55 * t.textContent.length, instant);
+        g.dataset.x = x; g.dataset.y = y; out.push({ type: 'text', x, y, text: t.textContent });
+      } else if (m.type === 'path' && Array.isArray(m.points) && m.points.length >= 2) {
+        const pts = m.points.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).map((q) => P(q[0], q[1]));
+        const p = svgEl('path', { d: smoothPath(pts), ...stroke }, g);
+        drawOn(p, delay, 300 + 25 * pts.length, instant);
+        label(g, m.label, pts[pts.length - 1][0] + V * 0.015, pts[pts.length - 1][1], color, delay + 300, instant);
+        g.dataset.x = pts[0][0]; g.dataset.y = pts[0][1]; out.push({ type: 'path', points: pts });
+      } else g.remove();
+    });
+    return out;
+  }
+  function redraw() { if (S.resp) drawMarks(S.resp, S.shot || {}, { instant: true }); }
+
+  // =====================================================================================
+  // Speech out: browser voice, or /api/desk-tts when the browser has none
+  // =====================================================================================
+  const synth = window.speechSynthesis;
+  let voice = null, audioEl = null;
+  function pickVoice() {
+    if (!synth) return;
+    const vs = synth.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
+    const pref = ['Samantha', 'Google US English', 'Ava', 'Allison', 'Susan', 'Microsoft Aria', 'Microsoft Jenny'];
+    voice = pref.map((n) => vs.find((v) => v.name.includes(n))).find(Boolean) || vs.find((v) => v.localService) || vs[0] || null;
+  }
+  if (synth) { pickVoice(); synth.addEventListener?.('voiceschanged', pickVoice); }
+  function useCloudVoice() {
+    if (S.settings.voice === 'cloud') return true;
+    if (S.settings.voice === 'browser') return false;
+    return !synth || synth.getVoices().length === 0;
+  }
+  function stopSpeaking() {
+    try { synth && synth.cancel(); } catch {}
+    if (audioEl) { try { audioEl.pause(); } catch {} audioEl = null; }
+    if (S.status === 'speaking') setStatus('idle');
+  }
+  async function speak(text, isError) {
+    if (!text) return;
+    stopSpeaking();
+    const done = () => { if (S.status === 'speaking') setStatus('idle'); };
+    if (!isError) setStatus('speaking');
+    if (!useCloudVoice()) {
+      const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 1; if (voice) u.voice = voice;
+      u.onend = done; u.onerror = done; synth.speak(u);
+      return;
+    }
+    try {
+      const r = await fetch('/api/desk-tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ text: text.slice(0, 400) }) });
+      if (!r.ok) throw new Error('tts ' + r.status);
+      const url = URL.createObjectURL(await r.blob());
+      audioEl = new Audio(url);
+      audioEl.onended = () => { URL.revokeObjectURL(url); done(); };
+      audioEl.onerror = done;
+      await audioEl.play();
+    } catch { done(); }
+  }
+
+  // =====================================================================================
+  // Speech in: SpeechRecognition, or MediaRecorder -> /api/desk-stt
+  // =====================================================================================
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const useCloudEars = () => S.settings.hear === 'cloud' || (S.settings.hear !== 'browser' && !SR);
+  const L = { on: false, rec: null, heard: '', downAt: 0, toggle: false, lastResult: 0, silenceT: 0, mr: null, chunks: [], micStream: null, startedAt: 0 };
+  async function ensureMic() {
+    if (L.micStream && L.micStream.getAudioTracks().some((t) => t.readyState === 'live')) return L.micStream;
+    L.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+    return L.micStream;
+  }
+  function pttDown() {
+    if (!S.running || S.calibrating) return;
+    S.lastActivity = Date.now();
+    if (L.on) { stopListening(); return; }       // second tap ends a tap-started listen
+    if (S.busy) return;
+    L.downAt = Date.now(); L.toggle = false;
+    startListening();
+  }
+  function pttUp() {
+    if (!L.on || !L.downAt) return;
+    const held = Date.now() - L.downAt; L.downAt = 0;
+    if (held < 350) { L.toggle = true; armSilence(); return; }   // quick tap: keep listening until a pause
+    stopListening();
+  }
+  function armSilence() {
+    clearTimeout(L.silenceT);
+    if (!L.on || !L.toggle) return;
+    const since = Date.now() - (L.lastResult || L.startedAt);
+    const limit = L.heard ? 1800 : 12000;
+    if (since >= limit) return stopListening();
+    L.silenceT = setTimeout(armSilence, Math.min(400, limit - since));
+  }
+  async function startListening() {
+    stopSpeaking();
+    L.heard = ''; L.lastResult = 0; L.startedAt = Date.now();
+    setStatus('listening'); live('Listening…');
+    if (useCloudEars()) {
+      try {
+        const ms = await ensureMic();
+        const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+        L.chunks = []; L.mr = new MediaRecorder(ms, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
+        L.mr.ondataavailable = (e) => { if (e.data.size) L.chunks.push(e.data); };
+        L.mr.onstop = onRecorded;
+        L.mr.start(250); L.on = true;
+        // simple level meter for tap-to-talk silence detection
+        try {
+          const ac = new (window.AudioContext || window.webkitAudioContext)(), src = ac.createMediaStreamSource(ms), an = ac.createAnalyser();
+          an.fftSize = 512; src.connect(an); const buf = new Uint8Array(an.fftSize);
+          const tick = () => {
+            if (!L.on) { ac.close().catch(() => {}); return; }
+            an.getByteTimeDomainData(buf); let pk = 0; for (const v of buf) pk = Math.max(pk, Math.abs(v - 128));
+            if (pk > 18) { L.lastResult = Date.now(); L.heard = L.heard || '…'; }
+            requestAnimationFrame(tick);
+          };
+          tick();
+        } catch {}
+        setTimeout(() => { if (L.on && L.mr && Date.now() - L.startedAt >= 29500) stopListening(); }, 30000);
+      } catch (e) { L.on = false; fail("I can't use the microphone. Check that it's allowed.", true); }
+      return;
+    }
+    const rec = new SR(); L.rec = rec;
+    rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      let fin = '', interim = '';
+      for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t; else interim += t; }
+      L.heard = (fin + ' ' + interim).replace(/\s+/g, ' ').trim(); L.lastResult = Date.now();
+      live(L.heard || 'Listening…');
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { S.settings.hear = 'cloud'; saveSettings(); fail('Browser speech is blocked here, switching to recording. Ask again.', true); }
+      else if (e.error === 'network') { S.settings.hear = 'cloud'; saveSettings(); fail("Speech service unreachable, I'll record instead. Ask again.", true); }
+    };
+    rec.onend = () => {
+      L.on = false; clearTimeout(L.silenceT);
+      const q = L.heard; L.heard = '';
+      if (S.status === 'listening') setStatus('idle');
+      if (q) handleUtterance(q); else live('', false);
+    };
+    try { rec.start(); L.on = true; } catch { L.on = false; setStatus('idle'); }
+  }
+  function stopListening() {
+    clearTimeout(L.silenceT);
+    if (L.mr && L.mr.state !== 'inactive') { try { L.mr.stop(); } catch {} }
+    if (L.rec) { try { L.rec.stop(); } catch {} }
+    L.on = false;
+  }
+  async function onRecorded() {
+    const mr = L.mr; L.mr = null;
+    const blob = new Blob(L.chunks, { type: (mr?.mimeType || 'audio/webm') }); L.chunks = [];
+    const secs = (Date.now() - L.startedAt) / 1000;
+    if (blob.size < 1500 || (L.heard === '' && secs < 0.6)) { setStatus('idle'); live('', false); return; }
+    setStatus('thinking'); live('…');
+    try {
+      const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(blob); });
+      const r = await fetch('/api/desk-stt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ audio: b64, mime: blob.type || 'audio/webm', seconds: Math.round(secs) }) });
+      if (r.status === 401) return signedOut();
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(data.error || 'stt');
+      setStatus('idle');
+      if (data.text) { live(data.text); handleUtterance(data.text); } else { live('', false); }
+    } catch (e) { fail("I couldn't hear that. Try again.", true); }
+  }
+  const CLEAR_RE = /^\s*(please\s+)?(clear|erase|wipe)(\s+(it|that|this|everything|the\s+(screen|marks|desk|board)))?\s*(please)?[.!]?\s*$/i;
+  function handleUtterance(q) {
+    q = String(q || '').trim(); if (!q) return;
+    if (CLEAR_RE.test(q)) { clearMarks(); stopSpeaking(); live('Cleared.', false, 2500); return; }
+    ask(q);
+  }
+
+  // =====================================================================================
+  // Asking: blank the projector, grab a clean full-res frame, send, draw, speak
+  // =====================================================================================
+  async function captureClean() {
+    if (!cam.videoWidth) return null;
+    layer.classList.add('blank'); document.body.classList.add('hidecap'); S.blanking = true;
+    try {
+      await frames(2); await sleep(180); await nextVideoFrame();
+      const vw = cam.videoWidth, vh = cam.videoHeight, k = Math.min(1, MAX_SEND / Math.max(vw, vh));
+      const w = Math.round(vw * k), h = Math.round(vh * k);
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(cam, 0, 0, w, h);
+      let url = c.toDataURL('image/jpeg', JPEG_Q);
+      if (url.length - 23 > MAX_B64) url = c.toDataURL('image/jpeg', 0.7);
+      return { b64: url.split(',')[1], w, h, camW: vw, camH: vh, canvas: c };
+    } finally { layer.classList.remove('blank'); document.body.classList.remove('hidecap'); S.blanking = false; S.unblankAt = Date.now(); }
+  }
+  async function ask(q) {
+    q = String(q || '').trim().slice(0, 500);
+    if (!q || S.busy || !S.running) return;
+    S.busy = true; S.lastActivity = Date.now();
+    stopSpeaking(); setStatus('thinking'); live(q);
+    try {
+      const shot = await captureClean();
+      if (!shot) { fail("I can't see the desk. Is the camera on?", true); return; }
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 70000);
+      let r;
+      try {
+        r = await fetch('/api/desk', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', signal: ctrl.signal,
+          body: JSON.stringify({ surface: 'projector', mode: S.settings.mode, question: q, image: shot.b64, history: S.history.slice(-HIST) }),
+        });
+      } finally { clearTimeout(timer); }
+      if (r.status === 401) return signedOut();
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) { S.fails++; fail(data.error || 'Something went wrong. Try again.', true); maybeReloadOnFails(); return; }
+      S.fails = 0;
+      S.resp = { say: String(data.say || ''), marks: Array.isArray(data.marks) ? data.marks : [] };
+      S.shot = { w: shot.camW, h: shot.camH };
+      drawMarks(S.resp, S.shot);
+      publishMirror(shot, S.resp.marks, S.resp.say);
+      S.lastActivity = Date.now();
+      setStatus('idle'); live('', false);
+      speak(S.resp.say);
+      S.history.push({ q, a: S.resp.say }); S.history = S.history.slice(-HIST);
+    } catch (e) {
+      S.fails++;
+      fail(e?.name === 'AbortError' ? 'That took too long. Try asking again.' : "I couldn't reach the helper. Check the Wi-Fi.", true);
+      maybeReloadOnFails();
+    } finally { S.busy = false; renderInfo(); }
+  }
+
+  // =====================================================================================
+  // LIVE TUTOR (Gemini Live API). Idle -> active -> idle.
+  // Idle: no session, nothing leaves the page; a cheap local motion check watches the desk.
+  // Active: mic (16 kHz PCM16) + camera (JPEG, ~1 fps) stream to Gemini over a WebSocket opened with a
+  // short-lived ephemeral token from /api/desk-live-token; the tutor's voice (24 kHz PCM) plays from THIS
+  // page so Chrome's echo canceller can remove it from the mic. The tutor points at the paper by calling
+  // tools (show_marks / draw_path / clear_marks / look_closely), which this page runs with /api/desk.
+  // Protocol: raw WebSocket (BidiGenerateContentConstrained), JSON messages: setup, realtimeInput,
+  // toolResponse; server: setupComplete, serverContent, toolCall, toolCallCancellation, goAway,
+  // sessionResumptionUpdate. No third-party JS.
+  // =====================================================================================
+  const LIVE_TOKEN_URL = '/api/desk-live-token';
+  const VIDEO_SIDE = 1024, LOOK_SIDE = 2048, MAX_RECONNECTS = 8;
+  const LV = {
+    state: 'idle', reason: '', ws: null, setupDone: false, streaming: false, model: '', attempt: 0, token: '', tokenExp: 0, wsUrl: '',
+    handle: null, reconnects: 0, rotating: false, locating: 0, tools: new Map(), outText: '', inText: '', lastSpeech: 0, lastMotion: 0,
+    lastPlay: 0, lastTool: 0, startedAt: 0, tickAt: 0, err: '', cooldownUntil: 0, sessionId: 0, greeted: false,
+  };
+  S.classicUntil = 0;
+  const effectiveEngine = () => (S.settings.engine === 'live' && Date.now() >= S.classicUntil ? 'live' : 'classic');
+  function liveStatus() {
+    if (LV.err) return 'error';
+    if (PB.playing) return 'speaking';
+    if (LV.locating > 0 || LV.state === 'starting') return 'thinking';
+    return 'live';
+  }
+  function refreshStatus() { if (LV.state !== 'idle' && !S.calibrating) setStatus(liveStatus()); else if (LV.state === 'idle' && ['live', 'speaking', 'thinking'].includes(S.status) && !S.busy && !L.on) setStatus('idle'); }
+
+  // ---------------- day counter (local) for the daily cap
+  const today = () => new Date().toDateString();
+  function todayMs() { const d = store.get('proj.liveDay', null); return d && d.day === today() ? d.ms : 0; }
+  function addTodayMs(ms) { store.set('proj.liveDay', { day: today(), ms: todayMs() + ms }); }
+  function inHours(now = new Date()) {
+    const m = now.getHours() * 60 + now.getMinutes();
+    const p = (s) => { const [h, mm] = String(s || '').split(':').map(Number); return (h || 0) * 60 + (mm || 0); };
+    const a = p(S.settings.hoursFrom), b = p(S.settings.hoursTo);
+    return a <= b ? m >= a && m < b : m >= a || m < b;
+  }
+
+  // ---------------- base64 helpers
+  function b64FromBytes(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function pcm16ToFloat(b64) {
+    const bin = atob(b64), n = bin.length >> 1, out = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 0x8000) v -= 0x10000; out[i] = v / 32768; }
+    return out;
+  }
+
+  // ---------------- AudioWorklets (inline, no CDN)
+  const WORKLET_SRC = `
+class PcmCapture extends AudioWorkletProcessor {
+  constructor() { super(); this.ratio = sampleRate / 16000; this.t = 0; this.lp = 0; this.a = 1 - Math.exp(-2 * Math.PI * 7000 / sampleRate);
+    this.buf = new Int16Array(1600); this.n = 0; this.sq = 0; this.cnt = 0; this.mute = false; this.prev = 0;
+    this.port.onmessage = (e) => { if (e.data && 'mute' in e.data) this.mute = !!e.data.mute; }; }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0]; if (!ch) return true;
+    for (let i = 0; i < ch.length; i++) {
+      const x = ch[i]; this.sq += x * x; this.cnt++;
+      const y = this.lp + this.a * (x - this.lp); const prev = this.lp; this.lp = y;
+      this.t += 1;
+      while (this.t >= this.ratio) { this.t -= this.ratio; const f = 1 - this.t; const v = prev + (y - prev) * Math.min(1, Math.max(0, f));
+        this.buf[this.n++] = this.mute ? 0 : Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+        if (this.n === this.buf.length) { const out = this.buf; this.buf = new Int16Array(1600); this.n = 0;
+          const rms = Math.sqrt(this.sq / Math.max(1, this.cnt)); this.sq = 0; this.cnt = 0;
+          this.port.postMessage({ pcm: out.buffer, rms }, [out.buffer]); } }
+    }
+    return true;
+  }
+}
+class PcmPlayer extends AudioWorkletProcessor {
+  constructor() { super(); this.q = []; this.off = 0; this.playing = false; this.queued = 0;
+    this.port.onmessage = (e) => { const d = e.data || {}; if (d.type === 'push') { this.q.push(d.data); this.queued += d.data.length; } else if (d.type === 'flush') { this.q = []; this.off = 0; this.queued = 0; } }; }
+  process(_, outputs) {
+    const outs = outputs[0]; const out = outs[0]; let i = 0;
+    while (i < out.length && this.q.length) { const c = this.q[0]; const n = Math.min(out.length - i, c.length - this.off);
+      out.set(c.subarray(this.off, this.off + n), i); i += n; this.off += n; this.queued -= n; if (this.off >= c.length) { this.q.shift(); this.off = 0; } }
+    out.fill(0, i); for (let k = 1; k < outs.length; k++) outs[k].set(out);
+    const p = this.q.length > 0;
+    if (p !== this.playing) { this.playing = p; this.port.postMessage({ playing: p }); }
+    return true;
+  }
+}
+registerProcessor('pcm-capture', PcmCapture);
+registerProcessor('pcm-player', PcmPlayer);`;
+  let workletUrl = '';
+  const workletURL = () => (workletUrl ||= URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' })));
+
+  // ---------------- playback (24 kHz). One context for the page's lifetime, routed to the chosen speaker.
+  const PB = {
+    ctx: null, node: null, playing: false, sinkOk: null, rate: 24000,
+    async ensure() {
+      if (this.node) { if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => {}); return; }
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000, latencyHint: 'interactive' });
+      await this.ctx.audioWorklet.addModule(workletURL());
+      this.node = new AudioWorkletNode(this.ctx, 'pcm-player', { numberOfInputs: 0, outputChannelCount: [2] });
+      this.node.connect(this.ctx.destination);
+      this.node.port.onmessage = (e) => { if ('playing' in e.data) { this.playing = e.data.playing; if (this.playing) LV.lastPlay = Date.now(); else LV.lastPlay = Date.now(); CAP.setMute(!S.settings.bargeIn && this.playing); refreshStatus(); } };
+      await this.applySink();
+      if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => {});
+    },
+    async applySink() {
+      if (!this.ctx) return;
+      if (typeof this.ctx.setSinkId !== 'function') { this.sinkOk = !S.settings.spkId ? null : false; return; }
+      let id = S.settings.spkId;
+      if (id && S.settings.spkLabel) { try { const d = (await navigator.mediaDevices.enumerateDevices()).find((x) => x.kind === 'audiooutput' && (x.deviceId === id || x.label === S.settings.spkLabel)); if (d) id = d.deviceId; } catch {} }
+      try { await this.ctx.setSinkId(id || ''); this.sinkOk = true; } catch { this.sinkOk = false; try { await this.ctx.setSinkId(''); } catch {} }
+    },
+    push(f32) { if (!this.node) return; this.node.port.postMessage({ type: 'push', data: f32 }, [f32.buffer]); this.playing = true; LV.lastPlay = Date.now(); refreshStatus(); },
+    flush() { if (this.node) this.node.port.postMessage({ type: 'flush' }); this.playing = false; refreshStatus(); },
+  };
+
+  // ---------------- capture (mic -> 16 kHz PCM16). Opened only while a session is active.
+  const CAP = {
+    ctx: null, node: null, src: null, stream: null, sink: null,
+    async open() {
+      await this.close();
+      const want = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+      let stream = null;
+      const tryId = async (id) => { try { return await navigator.mediaDevices.getUserMedia({ audio: { ...want, deviceId: { exact: id } }, video: false }); } catch (e) { if (e?.name === 'NotAllowedError') throw e; return null; } };
+      if (S.settings.micId) stream = await tryId(S.settings.micId);
+      if (!stream && S.settings.micLabel) { const d = (await navigator.mediaDevices.enumerateDevices()).find((x) => x.kind === 'audioinput' && x.label === S.settings.micLabel); if (d) stream = await tryId(d.deviceId); }
+      if (!stream) stream = await navigator.mediaDevices.getUserMedia({ audio: want, video: false });
+      this.stream = stream;
+      const tr = stream.getAudioTracks()[0];
+      tr?.addEventListener('ended', () => { if (LV.state === 'active' || LV.state === 'starting') { live('Microphone disconnected. Retrying…', true, 4000); setTimeout(reopenMic, 1500); } });
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      await this.ctx.audioWorklet.addModule(workletURL());
+      this.src = this.ctx.createMediaStreamSource(stream);
+      this.node = new AudioWorkletNode(this.ctx, 'pcm-capture', { numberOfOutputs: 1 });
+      this.sink = this.ctx.createGain(); this.sink.gain.value = 0;   // keeps the node pulled; nothing audible
+      this.src.connect(this.node); this.node.connect(this.sink); this.sink.connect(this.ctx.destination);
+      this.node.port.onmessage = (e) => onMicChunk(e.data);
+      if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => {});
+    },
+    setMute(m) { if (this.node) this.node.port.postMessage({ mute: m }); },
+    async close() {
+      try { this.node?.port && (this.node.port.onmessage = null); } catch {}
+      try { this.src?.disconnect(); this.node?.disconnect(); this.sink?.disconnect(); } catch {}
+      this.stream?.getTracks().forEach((t) => t.stop());
+      if (this.ctx) await this.ctx.close().catch(() => {});
+      this.ctx = this.node = this.src = this.stream = this.sink = null;
+    },
+    get live() { return !!this.stream && this.stream.getAudioTracks().some((t) => t.readyState === 'live'); },
+  };
+  async function reopenMic() {
+    if (LV.state !== 'active' && LV.state !== 'starting') return;
+    try { await CAP.open(); live('', false); } catch { endSession('mic'); fail("I can't hear the microphone. Check that it's plugged in.", false); }
+  }
+  async function primeMicPermission() {   // one prompt at Start, then release the mic right away
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: false }); s.getTracks().forEach((t) => t.stop()); } catch {}
+  }
+  async function fillAudioDevices() {
+    let ds = []; try { ds = await navigator.mediaDevices.enumerateDevices(); } catch {}
+    const fill = (sel, kind, id, label) => {
+      sel.innerHTML = ''; const d0 = document.createElement('option'); d0.value = ''; d0.textContent = 'Default'; sel.append(d0);
+      ds.filter((d) => d.kind === kind).forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `${kind === 'audioinput' ? 'Mic' : 'Speaker'} ${i + 1}`; if (d.deviceId === id || (label && d.label === label)) o.selected = true; sel.append(o); });
+    };
+    fill($('micSel'), 'audioinput', S.settings.micId, S.settings.micLabel);
+    fill($('spkSel'), 'audiooutput', S.settings.spkId, S.settings.spkLabel);
+  }
+
+  const SPEECH_RMS = 0.02;
+  function onMicChunk(d) {
+    if (!d || !d.pcm) return;
+    if (d.rms > SPEECH_RMS && !PB.playing) LV.lastSpeech = Date.now();
+    if (LV.state !== 'active' || !LV.setupDone) return;
+    sendWS({ realtimeInput: { audio: { data: b64FromBytes(new Uint8Array(d.pcm)), mimeType: 'audio/pcm;rate=16000' } } });
+  }
+
+  // ---------------- camera -> tutor (~1 fps). The projector is NOT blanked for these (it would flicker).
+  const vidCanvas = document.createElement('canvas');
+  let vidTimer = 0;
+  function startVideo() {
+    clearInterval(vidTimer);
+    const period = Math.round(1000 / Math.min(2, Math.max(0.5, Number(S.settings.fps) || 1)));
+    vidTimer = setInterval(sendFrame, period);
+  }
+  function stopVideo() { clearInterval(vidTimer); vidTimer = 0; }
+  function sendFrame() {
+    if (LV.state !== 'active' || !LV.setupDone || S.blanking || S.calibrating || !cam.videoWidth) return;
+    const vw = cam.videoWidth, vh = cam.videoHeight, k = Math.min(1, VIDEO_SIDE / Math.max(vw, vh));
+    vidCanvas.width = Math.round(vw * k); vidCanvas.height = Math.round(vh * k);
+    vidCanvas.getContext('2d').drawImage(cam, 0, 0, vidCanvas.width, vidCanvas.height);
+    const url = vidCanvas.toDataURL('image/jpeg', 0.7);
+    sendWS({ realtimeInput: { video: { data: url.slice(url.indexOf(',') + 1), mimeType: 'image/jpeg' } } });
+  }
+
+  // ---------------- WebSocket
+  function sendWS(obj) {
+    const ws = LV.ws;
+    if (!ws || ws.readyState !== 1) return false;
+    try { ws.send(JSON.stringify(obj)); return true; } catch { return false; }
+  }
+  async function fetchToken(attempt) {
+    const r = await fetch(LIVE_TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ mode: S.settings.mode, usedMs: todayMs(), attempt }) });
+    if (r.status === 401) { signedOut(); throw Object.assign(new Error('signed out'), { fatal: true }); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || 'token ' + r.status), { status: r.status, capped: !!j.capped, tryNext: !!j.tryNext, exhausted: !!j.exhausted, msg: j.error });
+    return j;
+  }
+  // Opens one connection; resolves true on setupComplete, false if it closed first (with LV.lastClose set).
+  function connect(sid) {
+    return new Promise((resolve) => {
+      let done = false;
+      const fin = (v) => { if (!done) { done = true; resolve(v); } };
+      let ws;
+      try { ws = new WebSocket(`${LV.wsUrl}?access_token=${encodeURIComponent(LV.token)}`); }
+      catch { LV.lastClose = { code: 0, reason: 'ws' }; return fin(false); }
+      ws.binaryType = 'arraybuffer';
+      LV.ws = ws; LV.setupDone = false;
+      const openT = setTimeout(() => { if (!LV.setupDone) { try { ws.close(); } catch {} } }, 15000);
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ setup: { model: `models/${LV.model}`, sessionResumption: LV.handle ? { handle: LV.handle } : {} } }));
+      };
+      ws.onmessage = (ev) => {
+        if (sid !== LV.sessionId || ws !== LV.ws) return;
+        let m; try { m = JSON.parse(typeof ev.data === 'string' ? ev.data : new TextDecoder().decode(ev.data)); } catch { return; }
+        if (m.setupComplete) { clearTimeout(openT); LV.setupDone = true; LV.streaming = true; refreshStatus(); fin(true); return; }
+        onServer(m);
+      };
+      ws.onclose = (ev) => {
+        clearTimeout(openT);
+        LV.lastClose = { code: ev.code, reason: String(ev.reason || '').slice(0, 160) };
+        if (ws !== LV.ws) return fin(false);   // an old socket we replaced on purpose
+        LV.ws = null; LV.setupDone = false; LV.streaming = false; refreshStatus();
+        if (!done) return fin(false);
+        if (sid === LV.sessionId && LV.state === 'active') onDropped();
+      };
+      ws.onerror = () => {};
+    });
+  }
+  const tokenFresh = () => LV.token && Date.now() < LV.tokenExp - 60e3;
+  async function newToken(attempt) {
+    const t = await fetchToken(attempt);
+    LV.token = t.token; LV.model = t.model; LV.attempt = t.attempt; LV.wsUrl = t.wsUrl; LV.tokenExp = Date.parse(t.expiresAt) || Date.now() + 25 * 60e3;
+    LV.models = t.models || 1;
+  }
+
+  async function startSession(reason) {
+    if (LV.state !== 'idle' || !S.running || effectiveEngine() !== 'live') return;
+    if (todayMs() >= S.settings.capMin * 60e3) { live("That's all the live help for today.", false, 6000); return; }
+    const sid = ++LV.sessionId;
+    LV.state = 'starting'; LV.reason = reason; LV.err = ''; LV.handle = null; LV.reconnects = 0; LV.greeted = false;
+    LV.outText = ''; LV.inText = ''; LV.tools.clear(); LV.locating = 0;
+    const now = Date.now(); LV.lastSpeech = now; LV.lastMotion = now; LV.lastPlay = now; LV.lastTool = now; LV.startedAt = now; LV.tickAt = now;
+    refreshStatus(); live(reason === 'button' ? 'Starting…' : '', false, 3000);
+    try {
+      await PB.ensure();
+      await CAP.open();
+      if (sid !== LV.sessionId) return;
+      let attempt = 0, ok = false, lastErr = null;
+      while (!ok) {
+        try { await newToken(attempt); }
+        catch (e) {
+          lastErr = e;
+          if (e.fatal || e.capped || e.status === 429 || e.status === 503 || e.exhausted) break;
+          if (e.tryNext) { attempt++; continue; }
+          break;
+        }
+        if (sid !== LV.sessionId) return;
+        ok = await connect(sid);
+        if (sid !== LV.sessionId) return;
+        if (!ok) {
+          const c = LV.lastClose || {};
+          lastErr = Object.assign(new Error('setup ' + c.code), { code: c.code });
+          // 1007 (setup rejected) / 1008 (model or auth) -> try the next model; else give up for now
+          if ((c.code === 1007 || c.code === 1008) && attempt + 1 < (LV.models || 1)) { attempt++; continue; }
+          break;
+        }
+      }
+      if (!ok) throw lastErr || new Error('no session');
+      LV.state = 'active'; refreshStatus(); renderInfo();
+      startVideo(); sendFrame();
+      greet(reason);
+    } catch (e) {
+      if (sid !== LV.sessionId) return;
+      LV.sessionId++; LV.state = 'idle';
+      await teardown(); setStatus('idle'); renderInfo();
+      if (e?.fatal) return;
+      if (e?.capped) { live(e.msg || "That's all the live help for today.", false, 6000); LV.cooldownUntil = Date.now() + 30 * 60e3; return; }
+      fallbackToClassic(e?.msg || e?.message || 'live failed');
+    }
+  }
+  function greet(reason) {
+    if (LV.greeted) return; LV.greeted = true;
+    if (S.settings.greet === 'silent') return;
+    const text = reason === 'presence'
+      ? "(Note from the desk, not the kid: a kid just sat down at the desk. Say exactly this and nothing else: Hi! I'm here if you need help.)"
+      : "(Note from the desk, not the kid: the kid pressed the help button. Say a very short hello and ask what they are working on.)";
+    sendWS({ realtimeInput: { text } });
+  }
+  function fallbackToClassic(why) {
+    S.classicUntil = Date.now() + 10 * 60e3;
+    S.lastError = `Live: ${String(why).slice(0, 120)}`;
+    const msg = "The live helper isn't working right now. Hold the space bar and ask me instead.";
+    live(msg, true, 9000); speak(msg, true); renderInfo();
+  }
+  // Connection dropped mid-session: resume with the handle, re-minting the token when needed; back off.
+  async function onDropped() {
+    if (LV.state !== 'active' || LV.rotating) return;
+    const sid = LV.sessionId;
+    LV.rotating = true; PB.flush(); refreshStatus();
+    try {
+      while (LV.state === 'active' && sid === LV.sessionId) {
+        if (LV.reconnects >= MAX_RECONNECTS) { endSession('error'); fallbackToClassic('connection kept dropping'); return; }
+        const wait = LV.reconnects === 0 ? 200 : Math.min(30e3, 1000 * 2 ** (LV.reconnects - 1));
+        LV.reconnects++;
+        await sleep(wait);
+        if (LV.state !== 'active' || sid !== LV.sessionId) return;
+        try {
+          const c = LV.lastClose || {};
+          if (!tokenFresh() || c.code === 1008) await newToken(LV.attempt);
+          if (await connect(sid)) { LV.reconnects = 0; return; }
+          if ((LV.lastClose || {}).code === 1008 && LV.handle) LV.handle = null;   // handle rejected: start a fresh session
+        } catch (e) { if (e?.fatal) { endSession('signedout'); return; } if (e?.capped) { endSession('cap'); return; } }
+      }
+    } finally { LV.rotating = false; refreshStatus(); }
+  }
+  // Planned rotation (goAway, or the token is about to expire): open a new connection with the handle.
+  async function rotate(why) {
+    if (LV.state !== 'active' || LV.rotating) return;
+    const sid = LV.sessionId, old = LV.ws;
+    LV.rotating = true;
+    try {
+      if (!tokenFresh() || why === 'token') await newToken(LV.attempt);
+      LV.ws = null; try { old?.close(1000); } catch {}
+      if (!(await connect(sid)) && LV.state === 'active' && sid === LV.sessionId) { LV.rotating = false; onDropped(); return; }
+    } catch { LV.rotating = false; if (LV.state === 'active') onDropped(); return; }
+    LV.rotating = false;
+  }
+
+  async function teardown() {
+    stopVideo();
+    const ws = LV.ws; LV.ws = null; LV.setupDone = false; LV.streaming = false;
+    try { ws?.close(1000); } catch {}
+    await CAP.close();
+    PB.flush();
+  }
+  async function endSession(why) {
+    if (LV.state === 'idle') return;
+    const was = LV.state;
+    LV.sessionId++;   // invalidates in-flight work of the old session
+    LV.state = 'idle'; LV.tools.clear(); LV.locating = 0;
+    await teardown();
+    if (was === 'active' || was === 'starting') {
+      const coolMs = why === 'quiet' ? 30e3 : why === 'button' ? 10 * 60e3 : why === 'cap' ? 12 * 3600e3 : 60e3;
+      LV.cooldownUntil = Date.now() + coolMs;
+      fetch(LIVE_TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true, body: JSON.stringify({ op: 'usage', usedMs: todayMs() }) }).catch(() => {});
+    }
+    if (why === 'cap') live("That's all the live help for today. See you tomorrow!", false, 8000);
+    else if (why === 'button') live('Live helper off. Press Space to start again.', false, 4000);
+    else live('', false);
+    S.lastActivity = Date.now();   // marks fade after the usual idle timeout
+    setStatus('idle'); renderInfo();
+  }
+
+  // ---------------- server messages
+  function captionTail(t) { t = t.replace(/\s+/g, ' ').trim(); return t.length > 110 ? '…' + t.slice(-108) : t; }
+  function onServer(m) {
+    const sc = m.serverContent;
+    if (sc) {
+      if (sc.interrupted) { PB.flush(); }
+      for (const p of sc.modelTurn?.parts || []) {
+        const d = p.inlineData;
+        if (d && /^audio\/pcm/.test(d.mimeType || '') && d.data) PB.push(pcm16ToFloat(d.data));
+      }
+      if (sc.inputTranscription?.text) { LV.inText += sc.inputTranscription.text; LV.lastSpeech = Date.now(); if (!PB.playing) live(captionTail(LV.inText)); }
+      if (sc.outputTranscription?.text) { LV.outText += sc.outputTranscription.text; live(captionTail(LV.outText)); }
+      if (sc.turnComplete || sc.interrupted) {
+        const said = LV.outText.trim(); LV.inText = ''; LV.outText = '';
+        if (said) { LV.lastSay = said; live(captionTail(said), false, 6000); }
+      }
+    }
+    if (m.toolCall?.functionCalls) for (const fc of m.toolCall.functionCalls) runTool(fc);
+    if (m.toolCallCancellation?.ids) for (const id of m.toolCallCancellation.ids) { const t = LV.tools.get(id); if (t) t.cancelled = true; }
+    if (m.sessionResumptionUpdate) { const u = m.sessionResumptionUpdate; if (u.resumable && u.newHandle) LV.handle = u.newHandle; }
+    if (m.goAway) rotate('goAway');
+  }
+
+  // ---------------- tools
+  const STYLES = ['ring', 'arrow', 'box', 'underline'], SHAPES = ['check', 'cross', 'carry_line', 'circle_around'];
+  const cut = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  function normTargets(args) {
+    const ts = Array.isArray(args?.targets) ? args.targets : args?.targets ? [args.targets] : [];
+    return ts.slice(0, 4).map((t) => (typeof t === 'string' ? { what: t } : t || {}))
+      .map((t) => ({ what: cut(t.what, 120), style: STYLES.includes(t.style) ? t.style : 'ring', label: cut(t.label, 24) }))
+      .filter((t) => t.what);
+  }
+  function normHint(h) { const text = cut(h?.text, 40), near = cut(h?.near, 120); return text && near ? { text, near } : null; }
+  const asyncModel = () => !/^gemini-3\.1/.test(LV.model);
+  function toolReply(fc, response, scheduling) {
+    if (scheduling && asyncModel()) response = { ...response, scheduling };
+    sendWS({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response }] } });
+  }
+  async function locate(targets, hint, sid) {
+    const shot = await captureClean();
+    if (!shot) return { error: "can't see the desk (camera off)" };
+    const r = await fetch('/api/desk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', signal: AbortSignal.timeout(65000),
+      body: JSON.stringify({ surface: 'projector', intent: 'locate', mode: S.settings.mode, image: shot.b64, targets, hint }) });
+    if (r.status === 401) { signedOut(); return { error: 'signed out' }; }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) return { error: data.error || 'could not point right now' };
+    return { data, shot };
+  }
+  async function runTool(fc) {
+    const sid = LV.sessionId, t = { cancelled: false };
+    LV.tools.set(fc.id, t); LV.lastTool = Date.now();
+    const alive = () => sid === LV.sessionId && !t.cancelled;
+    try {
+      if (fc.name === 'clear_marks') { clearMarks(); toolReply(fc, { ok: true }, 'SILENT'); return; }
+      if (fc.name === 'look_closely') {
+        const shot = await captureClean();
+        if (!alive()) return;
+        if (!shot) { toolReply(fc, { ok: false, error: 'camera off' }); return; }
+        let b64 = shot.b64;
+        if (Math.max(shot.w, shot.h) > LOOK_SIDE) b64 = shot.canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+        sendWS({ realtimeInput: { video: { data: b64, mimeType: 'image/jpeg' } } });
+        toolReply(fc, { ok: true, note: 'A sharp still of the desk was just sent as the latest camera image.' });
+        return;
+      }
+      if (fc.name !== 'show_marks' && fc.name !== 'draw_path') { toolReply(fc, { error: 'unknown tool' }); return; }
+      let targets, hint = null, add = false;
+      if (fc.name === 'show_marks') { targets = normTargets(fc.args); hint = normHint(fc.args?.hint); }
+      else { const near = cut(fc.args?.near, 120); targets = near ? [{ what: near, style: SHAPES.includes(fc.args?.shape) ? fc.args.shape : 'check', label: '' }] : []; add = true; }
+      if (!targets.length) { toolReply(fc, { error: 'no targets given' }, 'WHEN_IDLE'); return; }
+      LV.locating++; refreshStatus();
+      let res;
+      try { res = await locate(targets, hint, sid); } finally { LV.locating = Math.max(0, LV.locating - 1); refreshStatus(); }
+      if (!alive()) return;
+      if (res.error) { toolReply(fc, { error: res.error }, 'WHEN_IDLE'); return; }
+      const d = res.data, marks = Array.isArray(d.marks) ? d.marks : [];
+      const dims = { w: res.shot.camW, h: res.shot.camH };
+      const keep = add && S.resp && S.shot && S.shot.w === dims.w && S.shot.h === dims.h ? S.resp.marks : [];
+      S.resp = { say: LV.lastSay || '', marks: [...keep, ...marks].slice(-6) };
+      S.shot = dims; S.lastActivity = Date.now();
+      drawMarks(S.resp, S.shot);
+      publishMirror(res.shot, S.resp.marks, LV.outText || LV.lastSay || '');
+      const found = (Array.isArray(d.found) ? d.found : []).map((f) => (f.found ? { what: f.what, found: true } : { what: f.what, found: false, reason: f.reason || 'not found' }));
+      toolReply(fc, { found, hint: d.hint ?? null, drawn: marks.length }, 'WHEN_IDLE');
+    } catch (e) {
+      if (alive()) toolReply(fc, { error: 'could not point right now' }, 'WHEN_IDLE');
+    } finally { LV.tools.delete(fc.id); LV.lastTool = Date.now(); }
+  }
+
+  // ---------------- mirror to the iPad (/api/desk-mirror)
+  let mirrored = false;
+  function publishMirror(shot, marks, say) {
+    if (!S.settings.mirror || !shot?.canvas) return;
+    try {
+      const src = shot.canvas, k = Math.min(1, 1024 / Math.max(src.width, src.height));
+      const c = document.createElement('canvas'); c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
+      c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+      const image = c.toDataURL('image/jpeg', 0.75).split(',')[1];
+      mirrored = true;
+      fetch('/api/desk-mirror', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ image, marks, say: String(say || '').slice(0, 600), mode: S.settings.mode, ts: Date.now() }) }).catch(() => {});
+    } catch {}
+  }
+  function mirrorClear(force) {
+    if (!mirrored && !force) return;
+    mirrored = false;
+    fetch('/api/desk-mirror', { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
+  }
+
+  // ---------------- button: tap = start (idle) / stop talking (active); hold 3 s = end session
+  const BTN = { downAt: 0, longT: 0, longFired: false };
+  function btnDown() {
+    if (!S.running || S.calibrating) return;
+    if (effectiveEngine() === 'classic' && LV.state === 'idle') return pttDown();
+    BTN.downAt = Date.now(); BTN.longFired = false; clearTimeout(BTN.longT);
+    BTN.longT = setTimeout(() => { BTN.longFired = true; if (LV.state !== 'idle') endSession('button'); }, 3000);
+  }
+  function btnUp() {
+    if (!BTN.downAt) return pttUp();
+    clearTimeout(BTN.longT); BTN.downAt = 0;
+    if (BTN.longFired) return;
+    if (LV.state === 'idle') { LV.cooldownUntil = 0; startSession('button'); }
+    else if (PB.playing) PB.flush();   // "stop talking"
+    LV.lastSpeech = Date.now();
+  }
+
+  // ---------------- presence: cheap local frame differencing at 2 fps (nothing is sent anywhere)
+  const PR = { prev: null, hist: [], w: 96, h: 54, c: null, ctx: null, timer: 0, last: { frac: 0, present: false } };
+  const SENS = { low: 0.06, medium: 0.03, high: 0.015 };
+  function maskRects() {   // projected things the camera sees, as camera-fraction rects (marks, caption, dot)
+    const rects = [], vw = cam.videoWidth || 1, vh = cam.videoHeight || 1;
+    const inv = S.cal?.H ? inv3(S.cal.H) : null;
+    const toCam = (x, y) => (inv ? applyH(inv, x, y) : [x / innerWidth * vw, y / innerHeight * vh]);
+    const add = (r) => {
+      if (!r || !r.width || !r.height) return;
+      const pts = [[r.left, r.top], [r.right, r.top], [r.right, r.bottom], [r.left, r.bottom]].map(([x, y]) => toCam(x, y));
+      const xs = pts.map((p) => p[0] / vw), ys = pts.map((p) => p[1] / vh);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), px = (x1 - x0) * 0.25 + 0.02, py = (y1 - y0) * 0.25 + 0.02;
+      rects.push([x0 - px, y0 - py, x1 + px, y1 + py]);
+    };
+    gMarks.querySelectorAll('g.mark').forEach((g) => add(g.getBoundingClientRect()));
+    if ($('live').textContent) add($('live').getBoundingClientRect());
+    add($('dot').getBoundingClientRect()); if (!$('liveTag').hidden) add($('liveTag').getBoundingClientRect());
+    return rects;
+  }
+  function zoneOk(fx, fy) {
+    const z = S.settings.zone;
+    return z === 'center' ? fx > 0.2 && fx < 0.8 && fy > 0.2 && fy < 0.8 : z === 'near' ? fy > 0.5 : true;
+  }
+  function presenceSample() {
+    if (!S.running || S.calibrating || S.blanking || Date.now() - (S.unblankAt || 0) < 800 || !cam.videoWidth || document.hidden) { PR.prev = null; return; }
+    if (!PR.c) { PR.c = document.createElement('canvas'); PR.c.width = PR.w; PR.c.height = PR.h; PR.ctx = PR.c.getContext('2d', { willReadFrequently: true }); }
+    PR.ctx.drawImage(cam, 0, 0, PR.w, PR.h);
+    const d = PR.ctx.getImageData(0, 0, PR.w, PR.h).data, N = PR.w * PR.h, g = new Uint8ClampedArray(N);
+    for (let i = 0, j = 0; i < N; i++, j += 4) g[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+    const prev = PR.prev; PR.prev = g;
+    if (!prev) return;
+    const masks = maskRects();
+    let moved = 0, total = 0;
+    for (let y = 0; y < PR.h; y++) {
+      const fy = (y + 0.5) / PR.h;
+      for (let x = 0; x < PR.w; x++) {
+        const fx = (x + 0.5) / PR.w;
+        if (!zoneOk(fx, fy)) continue;
+        let masked = false; for (const r of masks) if (fx >= r[0] && fx <= r[2] && fy >= r[1] && fy <= r[3]) { masked = true; break; }
+        if (masked) continue;
+        total++;
+        const i = y * PR.w + x; if (Math.abs(g[i] - prev[i]) > 24) moved++;
+      }
+    }
+    const frac = total ? moved / total : 0, thr = SENS[S.settings.sens] || SENS.medium;
+    PR.hist.push(frac > thr); if (PR.hist.length > 10) PR.hist.shift();
+    if (frac > thr) LV.lastMotion = Date.now();
+    const present = PR.hist.length >= 10 && PR.hist.filter(Boolean).length >= 7;   // >= 70% of the last 5 s
+    PR.last = { frac: +frac.toFixed(4), present };
+    if (present && LV.state === 'idle' && S.settings.presence && effectiveEngine() === 'live' && inHours() && Date.now() > LV.cooldownUntil && !S.busy && !L.on) {
+      PR.hist = []; startSession('presence');
+    }
+  }
+  function startPresenceLoop() { clearInterval(PR.timer); PR.timer = setInterval(presenceSample, 500); }
+
+  // ---------------- session clock: quiet timeout, daily cap, token rotation (1 s)
+  setInterval(() => {
+    if (LV.state !== 'active') { LV.tickAt = Date.now(); return; }
+    const now = Date.now(), dt = Math.min(5000, now - LV.tickAt); LV.tickAt = now;
+    addTodayMs(dt);
+    if (todayMs() >= S.settings.capMin * 60e3) { endSession('cap'); return; }
+    const lastAct = Math.max(LV.lastSpeech, LV.lastMotion, LV.lastPlay, LV.lastTool, PB.playing ? now : 0, LV.locating ? now : 0);
+    if (now - lastAct > S.settings.quietMin * 60e3) { endSession('quiet'); return; }
+    if (LV.token && now > LV.tokenExp - 90e3 && !LV.rotating) rotate('token');
+    if (LV.setupDone && !CAP.live && !LV.micRetry) { LV.micRetry = true; reopenMic().finally(() => { LV.micRetry = false; }); }
+  }, 1000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && LV.state !== 'idle') endSession('hidden'); });
+  addEventListener('pagehide', () => { if (LV.state !== 'idle') { try { LV.ws?.close(1000); } catch {} CAP.close(); } });
+
+  // =====================================================================================
+  // Always-on: wake lock, idle clear, self-reload
+  // =====================================================================================
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && document.visibilityState === 'visible') { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch {}
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { if (S.running && !wakeLock) keepAwake(); if (S.stream && cam.paused) cam.play().catch(() => {}); }
+  });
+  function guardedReload(why) {
+    const last = +sessionStorage.getItem('proj.reloadAt') || 0;
+    if (Date.now() - last < RELOAD_GUARD_MS) return false;
+    sessionStorage.setItem('proj.reloadAt', String(Date.now()));
+    console.warn('projector reload:', why);
+    location.reload();
+    return true;
+  }
+  function maybeReloadOnFails() { if (S.fails >= MAX_FAILS) guardedReload('failures'); }
+  setInterval(() => {
+    const now = new Date();
+    if (S.resp && !S.busy && Date.now() - S.lastActivity > IDLE_CLEAR_MS) clearMarks();
+    // nightly reload at 3 am local, at most once a day
+    const day = now.toDateString();
+    if (now.getHours() === 3 && store.get('proj.reloadDay', '') !== day && Date.now() - S.bootAt > 60 * 60e3 && !S.busy && !L.on && LV.state === 'idle') {
+      store.set('proj.reloadDay', day); location.reload();
+    }
+  }, 30e3);
+
+  // =====================================================================================
+  // Input
+  // =====================================================================================
+  const inUI = (t) => !!(t && t.closest && t.closest('#panel, #gear, .ov, input, select, textarea, button, a'));
+  addEventListener('keydown', (e) => {
+    if (inUI(e.target) && e.target !== document.body) { if (e.key === 'Escape') togglePanel(false); return; }
+    if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) btnDown(); return; }
+    if (e.repeat) return;
+    const k = e.key.toLowerCase();
+    if (k === 's') togglePanel();
+    else if (k === 'c') { if (S.running) calibrate(); }
+    else if (k === 'x') { clearMarks(); stopSpeaking(); PB.flush(); }
+    else if (k === 'escape') togglePanel(false);
+  });
+  addEventListener('keyup', (e) => { if (e.code === 'Space' && !inUI(e.target)) { e.preventDefault(); btnUp(); } });
+  addEventListener('pointerdown', (e) => { if (e.button === 0 && !inUI(e.target) && S.running) btnDown(); });
+  addEventListener('pointerup', (e) => { if (e.button === 0 && !inUI(e.target)) btnUp(); });
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  let mouseT = 0;
+  addEventListener('mousemove', () => {
+    document.body.classList.remove('nocursor'); $('gear').classList.add('show');
+    clearTimeout(mouseT); mouseT = setTimeout(() => { document.body.classList.add('nocursor'); $('gear').classList.remove('show'); }, 3000);
+  });
+  $('gear').addEventListener('click', () => togglePanel(true));
+
+  // ---------------- settings panel
+  function togglePanel(on) {
+    const p = $('panel'); on = on ?? p.hidden; p.hidden = !on;
+    if (on) {
+      syncPreview();
+      fillCameras(); fillAudioDevices(); renderInfo(); $('modeSel').value = S.settings.mode; $('orientSel').value = S.settings.textOrient; $('voiceSel').value = S.settings.voice; $('hearSel').value = S.settings.hear;
+      const st = S.settings;
+      $('engineSel').value = st.engine; $('presenceSel').value = st.presence ? 'on' : 'off'; $('hoursFrom').value = st.hoursFrom; $('hoursTo').value = st.hoursTo;
+      $('greetSel').value = st.greet; $('sensSel').value = st.sens; $('zoneSel').value = st.zone; $('quietSel').value = String(st.quietMin); $('capSel').value = String(st.capMin);
+      $('fpsSel').value = String(st.fps); $('bargeSel').value = st.bargeIn ? 'on' : 'off'; $('mirrorSel').value = st.mirror ? 'on' : 'off';
+    }
+    else { $('camPrev').srcObject = null; $('manualBox').hidden = true; document.activeElement?.blur?.(); }
+  }
+  // Live camera preview in the settings panel (the projector view itself stays black on purpose).
+  function syncPreview() { const v = $('camPrev'); if (v.srcObject !== cam.srcObject) v.srcObject = cam.srcObject || null; }
+  setInterval(() => { if (!$('panel').hidden) syncPreview(); }, 1000);
+  async function fillCameras() {
+    const sel = $('camSel'), cams = await listCameras();
+    sel.innerHTML = '';
+    cams.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `Camera ${i + 1}`; if (d.deviceId === S.settings.camId || (d.label && d.label === S.settings.camLabel)) o.selected = true; sel.append(o); });
+  }
+  function renderInfo() {
+    const c = S.cal;
+    const lines = [
+      `Camera: ${S.settings.camLabel || '—'} ${cam.videoWidth ? `(${cam.videoWidth}×${cam.videoHeight})` : '(off)'}`,
+      `Projector: ${innerWidth}×${innerHeight} CSS px · dpr ${devicePixelRatio}`,
+      c ? `Calibration: ${c.manual ? 'manual, 4 points' : `${c.n} points, ${c.err} px rms (max ${c.max} px)`} · ${new Date(c.at).toLocaleString()}${calValid() ? '' : ' · OUT OF DATE'}` : 'Calibration: none yet',
+      `Talking: ${effectiveEngine() === 'live' ? 'Live (Gemini)' : 'Classic (Claude ask)'}${S.settings.engine === 'live' && effectiveEngine() === 'classic' ? ' · live failed, retrying later' : ''} · session ${LV.state}${LV.model ? ' · ' + LV.model : ''}`,
+      `Live today: ${Math.round(todayMs() / 60e3)} of ${S.settings.capMin} min · presence ${S.settings.presence ? `on (${S.settings.hoursFrom}–${S.settings.hoursTo}${inHours() ? '' : ', outside hours'})` : 'off'}`,
+      `Mic: ${S.settings.micLabel || 'default'} · speaker: ${S.settings.spkLabel || 'default'}${PB.sinkOk === false ? ' (this browser cannot pick a speaker)' : ''}`,
+      `Classic speech in: ${useCloudEars() ? 'recording → server' : 'browser'} · out: ${useCloudVoice() ? 'cloud voice' : 'browser voice'}`,
+      S.lastError ? `Last error: ${S.lastError}` : '',
+    ];
+    $('info').textContent = lines.filter(Boolean).join('\n');
+  }
+  $('closePanel').addEventListener('click', () => togglePanel(false));
+  $('camRefresh').addEventListener('click', fillCameras);
+  $('camSel').addEventListener('change', async (e) => {
+    const o = e.target.selectedOptions[0];
+    S.settings.camId = o.value; S.settings.camLabel = o.textContent; saveSettings();
+    try { await startCamera(); togglePanel(false); await sleep(300); calibrate(); } catch { fail('That camera did not start.'); }
+  });
+  $('modeSel').addEventListener('change', (e) => { S.settings.mode = e.target.value; S.history = []; saveSettings(); if (LV.state !== 'idle') endSession('mode'); });
+  const setOpt = (id, key, conv = (v) => v, after) => $(id).addEventListener('change', (e) => { S.settings[key] = conv(e.target.value); saveSettings(); renderInfo(); after && after(); });
+  setOpt('engineSel', 'engine', String, () => { S.classicUntil = 0; if (S.settings.engine === 'classic' && LV.state !== 'idle') endSession('engine'); });
+  setOpt('presenceSel', 'presence', (v) => v === 'on');
+  setOpt('hoursFrom', 'hoursFrom', (v) => (/^\d\d:\d\d$/.test(v) ? v : '07:00'));
+  setOpt('hoursTo', 'hoursTo', (v) => (/^\d\d:\d\d$/.test(v) ? v : '21:00'));
+  setOpt('greetSel', 'greet');
+  setOpt('sensSel', 'sens');
+  setOpt('zoneSel', 'zone');
+  setOpt('quietSel', 'quietMin', Number);
+  setOpt('capSel', 'capMin', Number);
+  setOpt('fpsSel', 'fps', (v) => Math.min(2, Math.max(0.5, Number(v) || 1)), () => { if (LV.state === 'active') startVideo(); });
+  setOpt('bargeSel', 'bargeIn', (v) => v === 'on');
+  setOpt('mirrorSel', 'mirror', (v) => v === 'on', () => { if (!S.settings.mirror) mirrorClear(true); });
+  $('micSel').addEventListener('change', (e) => { const o = e.target.selectedOptions[0]; S.settings.micId = o.value; S.settings.micLabel = o.value ? o.textContent : ''; saveSettings(); renderInfo(); if (LV.state === 'active') reopenMic(); });
+  $('spkSel').addEventListener('change', (e) => { const o = e.target.selectedOptions[0]; S.settings.spkId = o.value; S.settings.spkLabel = o.value ? o.textContent : ''; saveSettings(); PB.applySink(); renderInfo(); });
+  $('orientSel').addEventListener('change', (e) => { S.settings.textOrient = e.target.value; saveSettings(); redraw(); });
+  $('voiceSel').addEventListener('change', (e) => { S.settings.voice = e.target.value; saveSettings(); renderInfo(); });
+  $('hearSel').addEventListener('change', (e) => { S.settings.hear = e.target.value; saveSettings(); renderInfo(); });
+  $('calBtn').addEventListener('click', () => { togglePanel(false); setTimeout(calibrate, 200); });
+  $('manualBtn').addEventListener('click', startManual);
+  $('clearBtn').addEventListener('click', () => { clearMarks(); stopSpeaking(); });
+  $('fsBtn').addEventListener('click', () => document.documentElement.requestFullscreen?.().catch(() => {}));
+  $('reloadBtn').addEventListener('click', () => location.reload());
+  $('demoBtn').addEventListener('click', () => { togglePanel(false); S.shot = null; S.resp = demoResp(); S.lastActivity = Date.now(); drawMarks(S.resp, {}); });
+  $('askForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('askInput').value; $('askInput').value = ''; togglePanel(false); handleUtterance(v); });
+  function demoResp() {
+    return { say: 'Test marks', marks: [
+      { type: 'ring', x: 0.3, y: 0.3, label: 'ring' }, { type: 'arrow', x: 0.6, y: 0.35, label: 'arrow' },
+      { type: 'box', x: 0.2, y: 0.55, w: 0.25, h: 0.12, label: 'box' }, { type: 'underline', x: 0.55, y: 0.62, w: 0.2 },
+      { type: 'text', x: 0.55, y: 0.78, text: '7 x 3 = ?', size: 'large' }, { type: 'path', points: [[0.15, 0.82], [0.2, 0.88], [0.32, 0.74]] },
+    ] };
+  }
+
+  // =====================================================================================
+  // Start-up
+  // =====================================================================================
+  function unlockAudio() {
+    if (synth) { try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; synth.speak(u); } catch {} }
+    try { const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume().then(() => ac.close()).catch(() => {}); } catch {}
+  }
+  function wantFullscreen() { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
+  let gestureDone = false;
+  function onFirstGesture() { if (gestureDone) return; gestureDone = true; unlockAudio(); wantFullscreen(); }
+  addEventListener('pointerdown', onFirstGesture, { capture: true });
+  addEventListener('keydown', onFirstGesture, { capture: true });
+
+  function signedOut() { S.busy = false; $('signin').hidden = false; setStatus('error'); }
+  function camErrText(e) {
+    const n = e && e.name;
+    return n === 'NotAllowedError' ? 'The camera is blocked. Allow camera access for this site in the browser settings, then reload.'
+      : n === 'NotFoundError' || n === 'OverconstrainedError' ? "I couldn't find a camera. Plug one in (or turn on Continuity Camera) and try again."
+      : n === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.'
+      : "The camera didn't start. Try again.";
+  }
+  async function run(fromGesture) {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('insecure'), { name: 'Insecure' });
+    await startCamera();
+    if (useCloudEars() && S.settings.engine === 'classic') ensureMic().catch(() => {});   // ask for the mic up front so a later press just works
+    if (S.settings.engine === 'live' && fromGesture) primeMicPermission();
+    S.running = true; S.settings.started = true; saveSettings();
+    $('start').hidden = true; $('resume').hidden = true;
+    keepAwake();
+    if (fromGesture) { onFirstGesture(); }
+    renderInfo();
+    startPresenceLoop();
+    await sleep(400);
+    if (!calValid()) await calibrate();
+  }
+  $('startBtn').addEventListener('click', async () => {
+    $('startErr').hidden = true; $('startBtn').disabled = true; $('startBtn').textContent = 'Starting…';
+    try { await run(true); }
+    catch (e) { $('startErr').hidden = false; $('startErr').textContent = e?.name === 'Insecure' ? 'The camera only works over https.' : camErrText(e); }
+    finally { $('startBtn').disabled = false; $('startBtn').textContent = 'Start'; }
+  });
+  async function resumeFromGesture() {
+    $('resumeMsg').textContent = 'Starting…';
+    try { await run(true); } catch (e) { $('resumeMsg').textContent = camErrText(e) + ' Press any key to try again.'; }
+  }
+  $('resume').addEventListener('pointerdown', (e) => { e.stopPropagation(); resumeFromGesture(); });
+  addEventListener('keydown', (e) => { if (!$('resume').hidden) { e.preventDefault(); resumeFromGesture(); } }, { capture: true });
+
+  async function boot() {
+    // Signed out? /api/desk answers 401 to anyone without a session (204 to a GET when signed in).
+    try { const r = await fetch('/api/desk', { credentials: 'same-origin' }); if (r.status === 401) { signedOut(); return; } } catch {}
+    if (!S.settings.started) { $('start').hidden = false; return; }
+    try { await run(false); }
+    catch (e) {
+      // Camera permission usually persists; if the browser still wants a gesture, ask for the smallest one.
+      $('resumeMsg').innerHTML = 'Press <b>any key</b> or <b>click</b> to start';
+      $('resume').hidden = false;
+      setTimeout(async () => { if (!$('resume').hidden && !S.running) { try { await run(false); } catch {} } }, 5000);
+    }
+  }
+
+  // ---------------- test hooks (harmless in prod)
+  window.__projTest = {
+    setH(H, meta = {}) { S.cal = { H, camW: meta.camW ?? cam.videoWidth, camH: meta.camH ?? cam.videoHeight, projW: innerWidth, projH: innerHeight, err: 0, n: 0, at: new Date().toISOString(), manual: true, ...meta }; },
+    drawMarks(resp, dims = {}, opts = { instant: true }) { S.resp = resp; S.shot = dims; S.lastActivity = Date.now(); return drawMarks(resp, dims, opts); },
+    mapCam: (x, y) => mapCam(x, y),
+    fitHomography, applyH, inv3,
+    calibrate: () => calibrate(),
+    ask: (q) => ask(q),
+    state: () => ({ running: S.running, busy: S.busy, calibrating: S.calibrating, status: S.status, cal: S.cal, cam: [cam.videoWidth, cam.videoHeight], fails: S.fails }),
+    live: () => ({ state: LV.state, reason: LV.reason, model: LV.model, attempt: LV.attempt, streaming: LV.streaming, setupDone: LV.setupDone, wsOpen: !!LV.ws && LV.ws.readyState === 1,
+      micOpen: CAP.live, playing: PB.playing, locating: LV.locating, handle: LV.handle, presence: PR.last, todayMs: todayMs(), engine: effectiveEngine(), classicUntil: S.classicUntil, dot: $('dot').className }),
+    startSession: (r = 'button') => startSession(r), endSession: (w = 'test') => endSession(w),
+    setSettings: (o) => { Object.assign(S.settings, o); saveSettings(); if (LV.state === 'active' && 'fps' in o) startVideo(); },
+    btnDown: () => btnDown(), btnUp: () => btnUp(),
+  };
+  boot();
+})();
+</script>
+<script>if(window.HUB){document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=HUB.productName);document.title+=" · "+HUB.productName;}</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": true,
+  "functions": {
+    "api/desk.js": { "maxDuration": 60 },
+    "api/desk-stt.js": { "maxDuration": 30 },
+    "api/desk-tts.js": { "maxDuration": 30 }
+  },
+  "rewrites": [
+    { "source": "/", "has": [{ "type": "cookie", "key": "fh_sess", "value": ".+" }], "destination": "/app" },
+    { "source": "/", "missing": [{ "type": "cookie", "key": "fh_sess", "value": ".+" }], "destination": "/signin" },
+    { "source": "/manifest.webmanifest", "destination": "/api/meta?format=manifest" },
+    { "source": "/apple-touch-icon.png", "destination": "/icons/apple-touch-icon.png" },
+    { "source": "/api/home/commands/result", "destination": "/api/home?op=result" },
+    { "source": "/api/home/cam/:name", "destination": "/api/home?op=cam&name=:name" },
+    { "source": "/api/home/analysis/dismiss", "destination": "/api/home?op=dismiss" },
+    { "source": "/api/home/:op(push|commands|summary|command|analysis|analyze)", "destination": "/api/home?op=:op" },
+    { "source": "/api/push/:op(key|subscribe|test)", "destination": "/api/push?op=:op" }
+  ],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }, { "key": "Content-Type", "value": "text/javascript; charset=utf-8" }] },
+    { "source": "/(.*)", "headers": [
+      { "key": "X-Robots-Tag", "value": "noindex" },
+      { "key": "Referrer-Policy", "value": "no-referrer" },
+      { "key": "X-Content-Type-Options", "value": "nosniff" },
+      { "key": "Permissions-Policy", "value": "camera=(self), microphone=(self), geolocation=()" }
+    ] }
+  ],
+  "crons": [
+    { "path": "/api/cron/weekly", "schedule": "0 * * * *" }
+  ]
+}

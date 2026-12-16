@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Sign in</title>
+<script src="/api/meta?format=js"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#F4F2ED">
+<style>
+  :root{--bg:#F4F2ED;--card:#fff;--ink:#1E2124;--mid:#5C6166;--line:#E6E2DA;--accent:#3F7A63;--warn:#B5562F}
+  html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  main{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .card{background:var(--card);border-radius:22px;padding:34px 30px;width:min(380px,100%);text-align:center;box-shadow:0 10px 40px rgba(30,33,36,.07)}
+  img{width:64px;height:64px;border-radius:16px}
+  h1{font-size:26px;margin:14px 0 6px;letter-spacing:-.5px}
+  p{color:var(--mid);margin:0 0 22px}
+  a.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;border:1.5px solid var(--line);border-radius:14px;color:var(--ink);text-decoration:none;font-weight:600}
+  a.btn:hover{border-color:var(--accent)}
+  .err{background:#F6E6DE;color:var(--warn);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:18px;display:none}
+  .small{font-size:13px;color:var(--mid);margin-top:18px}
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <img src="/icons/icon-192.png" alt="">
+    <h1 id="brand">Family Hub</h1>
+    <p>The family's week, house and to-dos in one place.</p>
+    <div class="err" id="err"></div>
+    <a class="btn" id="go" href="/api/auth/google">Sign in with Google</a>
+    <div class="small">Only the household's own accounts can sign in.</div>
+  </div>
+</main>
+<script>
+  const H = window.HUB || {};
+  if (H.signedIn) location.replace('/');
+  if (H.productName) { document.getElementById('brand').textContent = H.productName; document.title = 'Sign in · ' + H.productName; }
+  const q = new URLSearchParams(location.search);
+  const err = document.getElementById('err');
+  if (q.get('denied')) { err.textContent = 'That Google account is not on this household\'s list. Ask an adult in the house to add it.'; err.style.display = 'block'; }
+  else if (q.get('error')) { err.textContent = 'Sign-in did not finish. Please try again.'; err.style.display = 'block'; }
+  const next = q.get('next');
+  if (next && /^\/[a-z0-9/_-]*$/i.test(next)) document.getElementById('go').href = '/api/auth/google?next=' + encodeURIComponent(next);
+</script>
+</body>
+</html>

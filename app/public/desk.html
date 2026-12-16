@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Desk helper</title>
+<script src="/api/meta?format=js"></script>
+<meta name="theme-color" content="#1F2440">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1F2440; --ink-2:#4A4F6B; --ink-3:#7C8099;
+    --wall:#DCE6DE; --paper:#ECEAE3; --glow:#F0B23E; --blush:#E8A39B; --white:#FBFBF8; --laser:#E5484D;
+    --display:"Bricolage Grotesque",system-ui,sans-serif;
+    --body:"Atkinson Hyperlegible",system-ui,-apple-system,sans-serif;
+    --sat:env(safe-area-inset-top); --sab:env(safe-area-inset-bottom); --sal:env(safe-area-inset-left); --sar:env(safe-area-inset-right);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#0d0f1c;color:var(--ink);font:17px/1.4 var(--body);-webkit-font-smoothing:antialiased;overflow:hidden;overscroll-behavior:none}
+  button,input{font:inherit;color:inherit}
+  button{cursor:pointer}
+  [hidden]{display:none!important}
+
+  /* camera stage */
+  #stage{position:fixed;inset:0;background:#0d0f1c;overflow:hidden}
+  #cam,#still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+  #still{background:#0d0f1c}
+  #overlay{position:absolute;inset:0;pointer-events:none}
+  /* mirror mode: the projector's latest frame + its marks */
+  #mirrorImg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#0d0f1c}
+  #mirrorSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  #mirrorSvg .mk{fill:none;stroke:var(--glow);stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 6px rgba(240,178,62,.85))}
+  #mirrorSvg .mk.c2{stroke:#3CEBFF;filter:drop-shadow(0 0 6px rgba(60,235,255,.8))}
+  #mirrorSvg .hinttxt{fill:#FFF1C9;font:700 28px "Caveat","Bradley Hand","Segoe Print",cursive;filter:drop-shadow(0 0 4px rgba(0,0,0,.9))}
+  #mirrorSvg .tagbg{fill:var(--ink)} #mirrorSvg .tagtx{fill:#fff;font:700 14px var(--body)}
+  #mirrorEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#C9CBE0;font-size:19px;text-align:center;padding:24px}
+  body.mirror .controls, body.mirror #hint, body.mirror #freezeBtn, body.mirror #modeSeg{display:none!important}
+  .startalt{margin-top:14px}
+  .startalt button{border:2px solid var(--ink);background:transparent;color:var(--ink);font:700 18px var(--body);padding:12px 26px;border-radius:999px;min-height:52px}
+
+  /* pointers (from the mockup) */
+  .pointer{position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px;pointer-events:none;opacity:0;transform:scale(.3);transition:opacity .35s ease,transform .45s cubic-bezier(.3,1.4,.4,1)}
+  .pointer.in{opacity:1;transform:none}
+  .pointer .ring{position:absolute;inset:0;border:3px solid var(--glow);border-radius:50%;animation:ring 1.6s infinite}
+  .pointer .ring.r2{animation-delay:.8s}
+  .pointer .core{position:absolute;inset:20px;background:var(--glow);border-radius:50%;box-shadow:0 0 18px 5px rgba(240,178,62,.8);display:flex;align-items:center;justify-content:center}
+  .pointer .num{font:800 12px var(--display);color:var(--ink);line-height:1}
+  .pointer .tag{position:absolute;left:60px;top:14px;white-space:nowrap;background:var(--ink);color:#fff;font-size:14px;font-weight:700;padding:5px 10px;border-radius:9px;box-shadow:0 6px 16px -6px rgba(0,0,0,.5)}
+  .pointer.flip .tag{left:auto;right:60px}
+  .pointer.edge .ring{border-style:dashed}
+  @keyframes ring{0%{transform:scale(.55);opacity:1}100%{transform:scale(1.45);opacity:0}}
+  @media (prefers-reduced-motion:reduce){.pointer .ring{animation:none}.pointer{transition:none}}
+
+  /* top bar */
+  .top{position:absolute;top:0;left:0;right:0;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+    padding:calc(10px + var(--sat)) calc(12px + var(--sar)) 10px calc(12px + var(--sal));
+    background:linear-gradient(rgba(13,15,28,.55),rgba(13,15,28,0));pointer-events:none}
+  .top>*{pointer-events:auto}
+  .seg{display:inline-flex;background:rgba(251,251,248,.94);border-radius:999px;padding:4px;box-shadow:0 6px 20px -10px rgba(0,0,0,.5)}
+  .seg button{border:0;background:none;font:700 16px var(--body);color:var(--ink-2);padding:10px 18px;border-radius:999px;min-height:48px}
+  .seg button.on{background:var(--ink);color:var(--white)}
+  .chip{display:inline-flex;align-items:center;gap:8px;border:0;background:rgba(21,24,43,.78);color:#fff;font-weight:700;font-size:15px;padding:0 16px;min-height:48px;border-radius:999px;text-decoration:none;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .chip.on{background:var(--glow);color:var(--ink)}
+  .tools{display:flex;gap:8px;align-items:center}
+  .status{position:absolute;left:50%;top:calc(74px + var(--sat));transform:translateX(-50%);pointer-events:none}
+  .pill{background:rgba(21,24,43,.82);color:#fff;font-size:15px;font-weight:700;padding:8px 14px;border-radius:999px;display:inline-flex;gap:9px;align-items:center;white-space:nowrap}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--glow);animation:blink 1s infinite}
+  .pill.rec .dot{background:var(--laser)}
+  @keyframes blink{50%{opacity:.3}}
+
+  /* bottom: caption + controls */
+  .bottom{position:absolute;left:0;right:0;bottom:0;padding:0 calc(12px + var(--sar)) calc(12px + var(--sab)) calc(12px + var(--sal));display:flex;flex-direction:column;gap:10px;align-items:center;pointer-events:none}
+  .bottom>*{pointer-events:auto;width:min(720px,100%)}
+  .caption{border:0;text-align:left;background:rgba(251,251,248,.96);border-radius:18px;padding:12px 16px;font-size:19px;line-height:1.35;color:var(--ink);box-shadow:0 10px 30px -14px rgba(0,0,0,.55);max-height:34vh;overflow:auto}
+  .caption .who{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3);display:flex;gap:8px;align-items:center;margin-bottom:3px}
+  .caption.err{background:#FCE9E6}
+  .caption.live{background:rgba(31,36,64,.88);color:#fff}
+  .caption.live .who{color:#C9CBE0}
+  .wave{display:inline-flex;gap:2px;align-items:end;height:12px}
+  .wave i{width:3px;height:3px;background:var(--glow);border-radius:2px;animation:w .9s infinite ease-in-out}
+  .wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}
+  @keyframes w{0%,100%{height:3px}50%{height:12px}}
+  .controls{display:flex;gap:10px;align-items:center}
+  .mic{flex:0 0 auto;width:84px;height:84px;border-radius:50%;border:4px solid rgba(251,251,248,.95);background:var(--glow);color:var(--ink);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px -10px rgba(0,0,0,.6);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .mic svg{width:36px;height:36px}
+  .mic.rec{background:var(--laser);color:#fff;animation:micp 1.2s infinite}
+  .mic:disabled{opacity:.5}
+  @keyframes micp{0%{box-shadow:0 0 0 0 rgba(229,72,77,.55)}100%{box-shadow:0 0 0 22px rgba(229,72,77,0)}}
+  form.ask{flex:1;display:flex;gap:8px;min-width:0}
+  form.ask input{flex:1;min-width:0;border:0;border-radius:999px;padding:0 18px;min-height:56px;font-size:17px;background:rgba(251,251,248,.96);color:var(--ink)}
+  form.ask button{border:0;border-radius:999px;min-height:56px;padding:0 20px;font-weight:700;background:var(--ink);color:#fff}
+  form.ask button:disabled{opacity:.5}
+  .hint{color:#E6E8F2;font-size:14px;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+
+  /* start screen */
+  #start{position:fixed;inset:0;z-index:20;background:var(--wall);display:flex;align-items:center;justify-content:center;padding:calc(24px + var(--sat)) calc(24px + var(--sar)) calc(24px + var(--sab)) calc(24px + var(--sal));overflow:auto}
+  .startcard{max-width:520px;text-align:center}
+  .eyebrow{font-weight:700;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+  h1{font-family:var(--display);font-weight:800;letter-spacing:-.02em;line-height:1.02;font-size:clamp(40px,9vw,64px);margin:8px 0 12px}
+  .startcard p{color:var(--ink-2);margin:0 0 22px;font-size:18px}
+  .bigbtn{border:0;background:var(--ink);color:var(--white);font:800 26px var(--display);padding:22px 56px;border-radius:999px;min-height:76px;box-shadow:0 18px 40px -20px rgba(31,36,64,.7)}
+  .bigbtn:active{transform:scale(.98)}
+  .startmodes{display:flex;gap:10px;justify-content:center;margin:0 0 22px}
+  .startmodes .seg{background:var(--white)}
+  .starterr{margin-top:18px;background:#FCE9E6;color:#7a2a22;border-radius:14px;padding:12px 16px;font-size:16px;text-align:left}
+  .back{display:inline-block;margin-top:22px;color:var(--ink-2);font-weight:700}
+  .glowdemo{width:76px;height:76px;position:relative;margin:0 auto 6px}
+  .glowdemo .pointer{opacity:1;transform:none;left:38px;top:38px}
+
+  @media (max-width:560px){
+    .seg button{padding:10px 13px;font-size:15px}
+    .chip{padding:0 13px;font-size:14px}
+    .chip .lbl{display:none}
+    .mic{width:76px;height:76px}
+    .caption{font-size:18px}
+  }
+  @media (orientation:landscape) and (max-height:500px){
+    .caption{max-height:26vh;font-size:16px;padding:9px 13px}
+    .mic{width:64px;height:64px}
+    form.ask input,form.ask button{min-height:48px}
+    .hint{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage" aria-label="Camera view">
+  <video id="cam" playsinline muted autoplay></video>
+  <img id="still" alt="Frozen photo of the desk" hidden>
+  <img id="mirrorImg" alt="The desk, as the projector camera sees it" hidden>
+  <div id="overlay" aria-hidden="true"></div>
+  <svg id="mirrorSvg" aria-hidden="true" hidden></svg>
+  <div id="mirrorEmpty" hidden>Nothing on the desk yet. Marks from the desk projector show up here.</div>
+
+  <div class="top">
+    <a class="chip" href="/" aria-label="Back to the hub">&#8592;<span class="lbl">Hub</span></a>
+    <div class="seg" role="group" aria-label="Mode" id="modeSeg">
+      <button data-mode="homework" class="on" aria-pressed="true">Homework</button>
+      <button data-mode="soldering" aria-pressed="false">Soldering</button>
+    </div>
+    <div class="tools">
+      <button class="chip" id="freezeBtn" aria-pressed="false" title="Hold the picture still">&#10074;&#10074;<span class="lbl">Freeze</span></button>
+      <button class="chip" id="clearBtn" title="Clear the pointers">&#10005;<span class="lbl">Clear</span></button>
+      <button class="chip" id="mirrorBtn" aria-pressed="false" title="Show what the desk projector is pointing at">&#9635;<span class="lbl">Mirror</span></button>
+    </div>
+  </div>
+  <div class="status" id="status" hidden><span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">Thinking…</span></span></div>
+
+  <div class="bottom">
+    <button class="caption" id="caption" hidden aria-live="polite"></button>
+    <div class="controls">
+      <button class="mic" id="micBtn" aria-label="Hold to talk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>
+      </button>
+      <form class="ask" id="askForm" autocomplete="off">
+        <input id="askInput" type="text" maxlength="500" enterkeyhint="send" placeholder="Or type a question…" aria-label="Type a question">
+        <button id="askBtn" type="submit">Ask</button>
+      </form>
+    </div>
+    <div class="hint" id="hint">Hold the yellow button and ask. Let go when you're done.</div>
+  </div>
+</div>
+
+<div id="start">
+  <div class="startcard">
+    <div class="glowdemo" aria-hidden="true"><div class="pointer"><div class="ring"></div><div class="ring r2"></div><div class="core"></div></div></div>
+    <div class="eyebrow" data-brand>Family Hub</div>
+    <h1>Desk helper</h1>
+    <p>Point the camera at your homework or your soldering project, ask a question, and I'll talk you through it and point at the spot.</p>
+    <div class="startmodes"><div class="seg" role="group" aria-label="Mode" id="startSeg">
+      <button data-mode="homework" class="on" aria-pressed="true">Homework</button>
+      <button data-mode="soldering" aria-pressed="false">Soldering</button>
+    </div></div>
+    <button class="bigbtn" id="startBtn">Start</button>
+    <div class="startalt"><button id="mirrorStart">Mirror the desk projector</button></div>
+    <div class="starterr" id="startErr" hidden></div>
+    <div><a class="back" href="/">Back to the hub</a></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const cam = $('cam'), still = $('still'), overlay = $('overlay'), caption = $('caption');
+  const MAX_SIDE = 1280, JPEG_Q = 0.8, HIST = 4;
+  const S = {
+    mode: localStorage.getItem('desk.mode') === 'soldering' ? 'soldering' : 'homework',
+    history: [], busy: false, frozen: false, stream: null,
+    capture: null,          // {url, w, h} last captured frame (what the points refer to)
+    resp: null,             // last {say, points}
+    lastSay: '', ctrl: null,
+  };
+
+  // ---------- mode ----------
+  function setMode(m) {
+    if (m !== 'homework' && m !== 'soldering') return;
+    if (m !== S.mode) { S.history = []; clearPoints(); hideCaption(); }
+    S.mode = m; localStorage.setItem('desk.mode', m);
+    document.querySelectorAll('[data-mode]').forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  }
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  setMode(S.mode);
+
+  // ---------- speech out ----------
+  const synth = window.speechSynthesis;
+  let voice = null;
+  function pickVoice() {
+    if (!synth) return;
+    const vs = synth.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
+    const pref = ['Samantha', 'Google US English', 'Ava', 'Allison', 'Susan', 'Microsoft Aria', 'Microsoft Jenny'];
+    voice = pref.map((n) => vs.find((v) => v.name.includes(n))).find(Boolean) || vs.find((v) => v.localService) || vs[0] || null;
+  }
+  if (synth) { pickVoice(); synth.addEventListener?.('voiceschanged', pickVoice); }
+  function stopSpeaking() { try { synth && synth.cancel(); } catch {} }
+  function speak(text) {
+    if (!synth || !text) return;
+    stopSpeaking();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US'; u.rate = 1.0; u.pitch = 1.0;
+    if (voice) u.voice = voice;
+    synth.speak(u);
+  }
+
+  // ---------- caption / status ----------
+  function showCaption(text, who, cls) {
+    caption.hidden = false;
+    caption.className = 'caption' + (cls ? ' ' + cls : '');
+    caption.innerHTML = '';
+    const w = document.createElement('div'); w.className = 'who';
+    w.innerHTML = cls === 'live' ? '<span class="wave"><i></i><i></i><i></i><i></i></span>' : '';
+    w.append(who);
+    const t = document.createElement('div'); t.textContent = text;
+    caption.append(w, t);
+  }
+  function hideCaption() { caption.hidden = true; }
+  caption.addEventListener('click', () => { if (S.lastSay && !caption.classList.contains('live') && !caption.classList.contains('err')) speak(S.lastSay); });
+  function setStatus(text, rec) {
+    $('status').hidden = !text;
+    if (text) { $('statusText').textContent = text; $('statusPill').classList.toggle('rec', !!rec); }
+  }
+  function friendlyErr(msg) { showCaption(msg, 'Oops', 'err'); }
+
+  // ---------- geometry: image fraction -> screen point under object-fit: cover ----------
+  // srcW/srcH = intrinsic size of what's shown (video frame or captured still; same aspect).
+  // The element fills the stage; cover scales by max(rw/srcW, rh/srcH) and centres, cropping the overflow.
+  function mapPoint(fx, fy, srcW, srcH, rect) {
+    const s = Math.max(rect.width / srcW, rect.height / srcH);
+    const dw = srcW * s, dh = srcH * s;
+    const ox = (rect.width - dw) / 2, oy = (rect.height - dh) / 2;   // <= 0: how much is cropped each side
+    return { x: ox + fx * dw, y: oy + fy * dh };
+  }
+  function srcSize() {
+    if (S.frozen && S.capture) return { w: S.capture.w, h: S.capture.h };
+    if (cam.videoWidth && cam.videoHeight) return { w: cam.videoWidth, h: cam.videoHeight };
+    return S.capture ? { w: S.capture.w, h: S.capture.h } : null;
+  }
+
+  // ---------- pointers ----------
+  function clearPoints() { overlay.innerHTML = ''; S.resp = S.resp && { ...S.resp, points: [] }; }
+  function drawPoints(points, animate) {
+    overlay.innerHTML = '';
+    const src = srcSize(); if (!src || !points?.length) return;
+    const rect = overlay.getBoundingClientRect();
+    const many = points.length > 1, M = 30;
+    // Keep rings out from under the top bar and the caption/controls; a ring pushed in from
+    // its true spot gets a dashed outline so it reads as "over this way".
+    const topB = document.querySelector('.top').getBoundingClientRect().bottom - rect.top;
+    const botT = document.querySelector('.bottom').getBoundingClientRect().top - rect.top;
+    const yMin = Math.min(topB + M, rect.height / 2), yMax = Math.max(botT - M, yMin);
+    points.slice(0, 4).forEach((p, i) => {
+      const pt = mapPoint(p.x, p.y, src.w, src.h, rect);
+      const x = Math.min(rect.width - M, Math.max(M, pt.x)), y = Math.min(yMax, Math.max(yMin, pt.y));
+      const el = document.createElement('div');
+      el.className = 'pointer' + (x !== pt.x || y !== pt.y ? ' edge' : '');
+      el.style.left = x + 'px'; el.style.top = y + 'px';
+      el.dataset.x = Math.round(pt.x); el.dataset.y = Math.round(pt.y);
+      el.innerHTML = '<div class="ring"></div><div class="ring r2"></div><div class="core"></div>';
+      if (many) { const n = document.createElement('span'); n.className = 'num'; n.textContent = i + 1; el.querySelector('.core').append(n); }
+      if (p.label) { const t = document.createElement('div'); t.className = 'tag'; t.textContent = (many ? (i + 1) + '. ' : '') + p.label; el.append(t); }
+      overlay.append(el);
+      const tag = el.querySelector('.tag');
+      if (tag) {   // label goes on whichever side has room; if neither, keep it on screen
+        const tw = tag.offsetWidth;
+        if (x + 60 + tw > rect.width - 6) {
+          if (x - 60 - tw >= 6) el.classList.add('flip');
+          else tag.style.left = Math.max(6 - x + 29, rect.width - 6 - tw - x + 29) + 'px', tag.style.top = '62px';
+        }
+      }
+      if (animate) setTimeout(() => el.classList.add('in'), 120 + i * 260); else el.classList.add('in');
+    });
+  }
+  const relayout = () => { if (typeof M !== 'undefined' && M.on) return; if (S.resp?.points?.length) drawPoints(S.resp.points, false); };
+  window.addEventListener('resize', relayout);
+  window.addEventListener('orientationchange', () => setTimeout(relayout, 300));
+  cam.addEventListener('loadedmetadata', relayout);
+
+  // ---------- freeze ----------
+  function setFrozen(on) {
+    S.frozen = on;
+    $('freezeBtn').classList.toggle('on', on); $('freezeBtn').setAttribute('aria-pressed', on);
+    if (on && !S.capture) S.capture = grab();
+    if (on && S.capture) { still.src = S.capture.url; still.hidden = false; cam.style.visibility = 'hidden'; }
+    else { still.hidden = true; cam.style.visibility = ''; }
+    relayout();
+  }
+  $('freezeBtn').addEventListener('click', () => setFrozen(!S.frozen));
+  $('clearBtn').addEventListener('click', () => { clearPoints(); stopSpeaking(); hideCaption(); });
+
+  // ---------- capture ----------
+  function grab() {
+    const vw = cam.videoWidth, vh = cam.videoHeight;
+    if (!vw || !vh) return null;
+    const k = Math.min(1, MAX_SIDE / Math.max(vw, vh));
+    const w = Math.round(vw * k), h = Math.round(vh * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(cam, 0, 0, w, h);
+    return { url: c.toDataURL('image/jpeg', JPEG_Q), w, h };
+  }
+
+  // ---------- ask ----------
+  async function ask(q) {
+    q = (q || '').trim().slice(0, 500);
+    if (!q || S.busy) return;
+    stopSpeaking();
+    // Always send a fresh frame (the camera keeps running behind a frozen picture);
+    // when Freeze is on, that new frame becomes the held picture the pointers sit on.
+    const shot = grab();
+    if (!shot) { friendlyErr("I can't see anything yet. Is the camera on?"); return; }
+    S.capture = shot;
+    if (S.frozen) { still.src = shot.url; }
+    clearPoints();
+    S.busy = true; setBusy(true);
+    showCaption(q, 'You asked');
+    setStatus('Thinking…');
+    S.ctrl = new AbortController();
+    const timer = setTimeout(() => S.ctrl.abort(), 35000);
+    try {
+      const r = await fetch('/api/desk', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', signal: S.ctrl.signal,
+        body: JSON.stringify({ mode: S.mode, question: q, image: shot.url.split(',')[1], history: S.history.slice(-HIST) }),
+      });
+      if (r.status === 401) { location.href = '/'; return; }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) { friendlyErr(data.error || 'Something went wrong. Try again.'); return; }
+      showResponse(data, true);
+      S.history.push({ q, a: data.say }); S.history = S.history.slice(-HIST);
+    } catch (e) {
+      friendlyErr(e.name === 'AbortError' ? 'That took too long. Try asking again.' : "I couldn't reach the helper. Check the Wi-Fi and try again.");
+    } finally {
+      clearTimeout(timer); S.busy = false; setBusy(false); setStatus('');
+    }
+  }
+  function showResponse(data, doSpeak) {
+    const points = (Array.isArray(data.points) ? data.points : []).filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y)).slice(0, 4);
+    S.resp = { say: String(data.say || ''), points };
+    S.lastSay = S.resp.say;
+    showCaption(S.resp.say, 'Helper · tap to hear again');
+    drawPoints(points, true);
+    if (doSpeak) speak(S.resp.say);
+  }
+  function setBusy(b) { $('askBtn').disabled = b; $('micBtn').disabled = b; }
+  $('askForm').addEventListener('submit', (e) => { e.preventDefault(); const v = $('askInput').value; $('askInput').value = ''; $('askInput').blur(); ask(v); });
+
+  // ---------- speech in (push to talk; a quick tap toggles) ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, heard = '', listening = false, downAt = 0, toggled = false;
+  if (!SR) { $('micBtn').hidden = true; $('hint').textContent = 'Type your question and tap Ask.'; }
+  function startListening() {
+    if (!SR || listening || S.busy) return;
+    stopSpeaking();
+    heard = '';
+    rec = new SR(); rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      let fin = '', interim = '';
+      for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t; else interim += t; }
+      heard = (fin + ' ' + interim).replace(/\s+/g, ' ').trim();
+      showCaption(heard || 'Listening…', 'Listening', 'live');
+    };
+    rec.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { $('micBtn').hidden = true; $('hint').textContent = 'The microphone is blocked. Type your question instead.'; friendlyErr('I need microphone permission to hear you. You can type instead.'); }
+      else if (e.error === 'no-speech') { friendlyErr("I didn't hear anything. Hold the button and try again."); }
+    };
+    rec.onend = () => {
+      listening = false; toggled = false; $('micBtn').classList.remove('rec'); setStatus('');
+      const q = heard; heard = '';
+      if (q) ask(q); else if (caption.classList.contains('live')) hideCaption();
+    };
+    try { rec.start(); } catch { return; }
+    listening = true; $('micBtn').classList.add('rec'); setStatus('Listening…', true);
+    showCaption('Listening…', 'Listening', 'live');
+  }
+  function stopListening() { if (rec && listening) { try { rec.stop(); } catch {} } }
+  const mic = $('micBtn');
+  mic.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (listening) { stopListening(); toggled = false; return; }   // second tap of tap-to-toggle
+    downAt = Date.now(); startListening();
+  });
+  const release = () => {
+    if (!listening || !downAt) return;
+    const held = Date.now() - downAt; downAt = 0;
+    if (held < 350) { toggled = true; setStatus('Listening… tap to stop', true); return; }  // quick tap: keep listening
+    stopListening();
+  };
+  mic.addEventListener('pointerup', release);
+  mic.addEventListener('pointercancel', release);
+  mic.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ---------- start (user gesture unlocks camera, mic and speech on iOS) ----------
+  function startErr(msg) { $('startErr').hidden = false; $('startErr').textContent = msg; }
+  $('startBtn').addEventListener('click', async () => {
+    $('startErr').hidden = true;
+    if (synth) { try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; synth.speak(u); } catch {} }
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { startErr('The camera only works over a secure (https) connection in Safari or Chrome.'); return; }
+    $('startBtn').disabled = true; $('startBtn').textContent = 'Starting…';
+    try {
+      S.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 } }, audio: false });
+      cam.srcObject = S.stream;
+      await cam.play().catch(() => {});
+      $('start').hidden = true;
+      if (M.on) setMirror(false);
+    } catch (e) {
+      const n = e && e.name;
+      startErr(n === 'NotAllowedError' ? 'The camera is blocked. On iPhone or iPad: Settings › Safari › Camera › Allow, then reload. In Chrome: tap the camera icon in the address bar.'
+        : n === 'NotFoundError' || n === 'OverconstrainedError' ? "I couldn't find a camera on this device."
+        : n === 'NotReadableError' ? 'Another app is using the camera. Close it and try again.'
+        : "The camera didn't start. Try again.");
+    } finally { $('startBtn').disabled = false; $('startBtn').textContent = 'Start'; }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { stopSpeaking(); stopListening(); } else if (S.stream && cam.paused) cam.play().catch(() => {}); });
+
+  // Signed out? /api/desk answers 401 to anyone without a session (204 to a GET when signed in).
+  fetch('/api/desk', { credentials: 'same-origin' }).then((r) => { if (r.status === 401) location.href = '/'; }).catch(() => {});
+
+  // ---------- mirror the desk projector (GET /api/desk-mirror, ~1 s, ETag) ----------
+  const mirrorImg = $('mirrorImg'), msvg = $('mirrorSvg');
+  const svgShow = (on) => msvg.toggleAttribute('hidden', !on);   // SVGElement has no .hidden property
+  const M = { on: false, timer: 0, etag: '', rec: null, inflight: false, camStarted: false };
+  function setMirror(on) {
+    M.on = on;
+    document.body.classList.toggle('mirror', on);
+    $('mirrorBtn').classList.toggle('on', on); $('mirrorBtn').setAttribute('aria-pressed', on);
+    localStorage.setItem('desk.mirror', on ? '1' : '0');
+    clearInterval(M.timer);
+    if (on) {
+      stopListening(); stopSpeaking(); clearPoints(); hideCaption();
+      $('start').hidden = true; cam.style.visibility = 'hidden'; still.hidden = true;
+      mirrorImg.hidden = !M.rec; svgShow(!!M.rec); $('mirrorEmpty').hidden = !!M.rec;
+      if (M.rec) renderMirror();
+      pollMirror(); M.timer = setInterval(pollMirror, 1000);
+    } else {
+      mirrorImg.hidden = true; svgShow(false); $('mirrorEmpty').hidden = true; hideCaption(); overlay.innerHTML = ''; msvg.innerHTML = '';
+      cam.style.visibility = ''; if (S.frozen) setFrozen(true);
+      if (!S.stream) $('start').hidden = false;
+    }
+  }
+  async function pollMirror() {
+    if (!M.on || document.hidden || M.inflight) return;
+    M.inflight = true;
+    try {
+      const r = await fetch('/api/desk-mirror', { credentials: 'same-origin', cache: 'no-store', headers: M.etag ? { 'If-None-Match': M.etag } : {} });
+      if (r.status === 401) { location.href = '/'; return; }
+      if (r.status === 304) return;
+      if (r.status === 204) { M.etag = ''; M.rec = null; mirrorImg.hidden = true; svgShow(false); $('mirrorEmpty').hidden = false; hideCaption(); return; }
+      if (!r.ok) return;
+      M.etag = r.headers.get('ETag') || '';
+      const rec = await r.json();
+      if (!rec || typeof rec.image !== 'string') return;
+      M.rec = rec;
+      mirrorImg.onload = () => renderMirror();
+      mirrorImg.src = 'data:image/jpeg;base64,' + rec.image;
+      mirrorImg.hidden = false; svgShow(true); $('mirrorEmpty').hidden = true;
+      if (rec.say) showCaption(rec.say, 'Desk helper'); else hideCaption();
+    } catch {} finally { M.inflight = false; }
+  }
+  // image fraction -> stage px under object-fit: contain
+  function containMap(w, h) {
+    const r = msvg.getBoundingClientRect(), s = Math.min(r.width / w, r.height / h);
+    const ox = (r.width - w * s) / 2, oy = (r.height - h * s) / 2;
+    return { P: (fx, fy) => [ox + fx * w * s, oy + fy * h * s], s, W: w * s, H: h * s };
+  }
+  const NSV = 'http://www.w3.org/2000/svg';
+  function sv(tag, attrs, parent) { const el = document.createElementNS(NSV, tag); for (const k in attrs) el.setAttribute(k, attrs[k]); parent.append(el); return el; }
+  function smooth(pts) {
+    if (pts.length < 2) return '';
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)},${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)},${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    return d;
+  }
+  function tag(text, x, y) {
+    if (!text) return;
+    const g = sv('g', {}, msvg), r = sv('rect', { rx: 9, class: 'tagbg' }, g), t = sv('text', { x: x + 10, y: y + 5, class: 'tagtx' }, g);
+    t.textContent = text;
+    const bb = t.getBBox(); r.setAttribute('x', bb.x - 8); r.setAttribute('y', bb.y - 4); r.setAttribute('width', bb.width + 16); r.setAttribute('height', bb.height + 8);
+  }
+  function renderMirror() {
+    overlay.innerHTML = ''; msvg.innerHTML = '';
+    const rec = M.rec; if (!rec || !rec.w || !rec.h) return;
+    const { P, W, H } = containMap(rec.w, rec.h), V = Math.min(W, H), lw = Math.max(3, Math.min(7, V * 0.008));
+    const out = [];
+    (Array.isArray(rec.marks) ? rec.marks : []).slice(0, 6).forEach((m, i) => {
+      const cls = 'mk' + (i % 2 ? ' c2' : '');
+      const st = { class: cls, 'stroke-width': lw.toFixed(1) };
+      if (m.type === 'ring' && Number.isFinite(m.x)) {
+        const [x, y] = P(m.x, m.y);   // same glowing pointer as the iPad's own answers
+        const el = document.createElement('div'); el.className = 'pointer in'; el.style.left = x + 'px'; el.style.top = y + 'px';
+        el.innerHTML = '<div class="ring"></div><div class="ring r2"></div><div class="core"></div>';
+        if (m.label) { const t = document.createElement('div'); t.className = 'tag'; t.textContent = m.label; el.append(t); }
+        el.dataset.type = 'ring'; overlay.append(el); out.push({ type: 'ring', x, y });
+      } else if (m.type === 'arrow' && Number.isFinite(m.x)) {
+        const [tx, ty] = P(m.x, m.y);
+        let [fx, fy] = Array.isArray(m.from) ? P(m.from[0], m.from[1]) : [tx - V * 0.12, ty - V * 0.09];
+        const L = Math.hypot(tx - fx, ty - fy) || 1, ux = (tx - fx) / L, uy = (ty - fy) / L, ex = tx - ux * V * 0.012, ey = ty - uy * V * 0.012;
+        const mx = (fx + ex) / 2 - uy * L * 0.12, my = (fy + ey) / 2 + ux * L * 0.12;
+        sv('path', { d: `M${fx},${fy} Q${mx},${my} ${ex},${ey}`, ...st }, msvg);
+        const hx = ex - mx, hy = ey - my, hl = Math.hypot(hx, hy) || 1, dx = hx / hl, dy = hy / hl, HL = V * 0.035, A = 0.5;
+        const h1 = [ex - HL * (dx * Math.cos(A) - dy * Math.sin(A)), ey - HL * (dy * Math.cos(A) + dx * Math.sin(A))];
+        const h2 = [ex - HL * (dx * Math.cos(-A) - dy * Math.sin(-A)), ey - HL * (dy * Math.cos(-A) + dx * Math.sin(-A))];
+        sv('path', { d: `M${h1[0]},${h1[1]} L${ex},${ey} L${h2[0]},${h2[1]}`, ...st }, msvg);
+        tag(m.label, fx - 10, fy - 18); out.push({ type: 'arrow', x: tx, y: ty });
+      } else if (m.type === 'box' && Number.isFinite(m.w)) {
+        const [x0, y0] = P(m.x, m.y), [x1, y1] = P(m.x + m.w, m.y + m.h), pad = Math.max(3, 0.12 * Math.min(x1 - x0, y1 - y0));
+        sv('rect', { x: x0 - pad, y: y0 - pad, width: x1 - x0 + 2 * pad, height: y1 - y0 + 2 * pad, rx: V * 0.015, ...st }, msvg);
+        tag(m.label, x0 - pad - 10, y0 - pad - 20); out.push({ type: 'box', x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+      } else if (m.type === 'underline' && Number.isFinite(m.w)) {
+        const [ax, ay] = P(m.x, m.y), [bx] = P(m.x + m.w, m.y), Lx = bx - ax, waves = Math.max(2, Math.round(Lx / (V * 0.035))), amp = V * 0.006, n = waves * 8, pts = [];
+        for (let k = 0; k <= n; k++) { const t = k / n; pts.push([ax + Lx * t, ay + Math.sin(t * waves * Math.PI * 2) * amp]); }
+        sv('path', { d: smooth(pts), ...st }, msvg); out.push({ type: 'underline', x: ax, y: ay, w: Lx });
+      } else if (m.type === 'text' && m.text) {
+        const [x, y] = P(m.x, m.y), fs = V * ({ small: 0.036, medium: 0.05, large: 0.068 }[m.size] || 0.05);
+        const t = sv('text', { x, y, class: 'hinttxt', 'dominant-baseline': 'middle', style: `font-size:${fs.toFixed(1)}px` }, msvg); t.textContent = String(m.text).slice(0, 40);
+        out.push({ type: 'text', x, y, text: t.textContent });
+      } else if (m.type === 'path' && Array.isArray(m.points) && m.points.length >= 2) {
+        const pts = m.points.filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).map((q) => P(q[0], q[1]));
+        sv('path', { d: smooth(pts), ...st }, msvg); tag(m.label, pts[pts.length - 1][0], pts[pts.length - 1][1]); out.push({ type: 'path', n: pts.length });
+      }
+    });
+    return out;
+  }
+  $('mirrorBtn').addEventListener('click', () => setMirror(!M.on));
+  $('mirrorStart').addEventListener('click', () => setMirror(true));
+  window.addEventListener('resize', () => { if (M.on) renderMirror(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && M.on) pollMirror(); });
+  if (localStorage.getItem('desk.mirror') === '1') setMirror(true);
+
+  // ---------- test hooks (harmless in prod) ----------
+  // __deskTestDraw(resp, {w, h, frozenUrl}) draws a mocked response as if a w x h frame had been captured.
+  window.__deskTestDraw = (resp, opts = {}) => {
+    $('start').hidden = true;
+    if (opts.w && opts.h) { S.capture = { url: opts.frozenUrl || S.capture?.url || '', w: opts.w, h: opts.h }; if (opts.frozenUrl) setFrozen(true); }
+    if (!cam.videoWidth && S.capture) S.frozen = true;   // no camera: map against the capture size
+    showResponse(resp, false);
+    return [...overlay.querySelectorAll('.pointer')].map((el) => ({ x: +el.dataset.x, y: +el.dataset.y, left: parseFloat(el.style.left), top: parseFloat(el.style.top), label: el.querySelector('.tag')?.textContent || '' }));
+  };
+  window.__deskMap = (fx, fy, w, h) => mapPoint(fx, fy, w, h, overlay.getBoundingClientRect());
+  window.__deskMirror = { state: () => ({ on: M.on, etag: M.etag, hasRec: !!M.rec, rings: overlay.querySelectorAll('.pointer').length, svg: msvg.childElementCount }), render: () => renderMirror(), poll: () => pollMirror(), set: (on) => setMirror(on) };
+})();
+</script>
+<script>if(window.HUB){document.querySelectorAll("[data-brand]").forEach(e=>e.textContent=HUB.productName);document.title+=" · "+HUB.productName;}</script>
+</body>
+</html>

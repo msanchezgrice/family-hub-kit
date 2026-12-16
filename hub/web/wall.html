@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendar</title>
+<style>
+  /* Paper-like tablet: 4:3 monochrome. Sized in vw/vh so it fits any 4:3 screen. */
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#fff;color:#000;font-family:Inter,"Helvetica Neue",Roboto,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wall{height:100vh;display:flex;flex-direction:column;gap:3vh;padding:4.5vh 4.5vw 3vh}
+  header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:.35vh solid #000;padding-bottom:2.2vh}
+  .day{font-size:8.6vh;font-weight:800;letter-spacing:-.15vh;line-height:1}
+  .date{font-size:4.4vh;font-weight:500;color:#333;margin-left:2vw}
+  .clock{font-size:8.6vh;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.15vh}
+  .clock small{font-size:3.2vh;font-weight:500;color:#444;margin-left:.6vw;letter-spacing:0}
+  main{flex:1;display:flex;gap:3.5vw;min-height:0}
+  .today{width:37%;display:flex;flex-direction:column}
+  .lab{font-size:2vh;font-weight:700;letter-spacing:.35vh;text-transform:uppercase;margin:0 0 1.2vh}
+  .ev{display:flex;gap:1.4vw;align-items:baseline;padding:1.5vh 0;border-bottom:.15vh solid #bbb}
+  .ev.past{color:#999}
+  .ev.now .ti{text-decoration:underline;text-decoration-thickness:.35vh;text-underline-offset:.6vh}
+  .tm{width:8vw;text-align:right;font-size:2.4vh;font-weight:600;flex-shrink:0;font-variant-numeric:tabular-nums}
+  .mk{width:1.8vw;flex-shrink:0;text-align:center;font-size:2.2vh}
+  .ti{font-size:3.1vh;font-weight:600;line-height:1.15}
+  .me{font-size:1.9vh;color:#444;margin-top:.5vh}
+  .ev.past .me{color:#aaa}
+  .none{font-size:2.1vh;color:#666;padding-top:1.6vh}
+  .week{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);border-left:.15vh solid #000}
+  .wd{padding:0 0 1.6vh 1.9vw;border-bottom:.15vh solid #bbb;margin-bottom:1.6vh;display:flex;flex-direction:column;gap:1.1vh;overflow:hidden}
+  .wd h3{margin:0;font-size:2.6vh}.wd h3 span{font-weight:500;color:#444;margin-left:.6vw}
+  .we{display:flex;gap:.8vw;align-items:baseline}
+  .wt{font-size:1.7vh;font-weight:600;color:#444}
+  .wn{font-size:2.15vh;font-weight:500;line-height:1.2}
+  footer{display:flex;justify-content:space-between;font-size:1.8vh;color:#333;border-top:.15vh solid #000;padding-top:1.4vh}
+  footer span{margin-right:2.6vw}
+</style>
+</head>
+<body>
+<div class="wall">
+  <header>
+    <div><span class="day" id="day"></span><span class="date" id="date"></span></div>
+    <div class="clock" id="clock"></div>
+  </header>
+  <main>
+    <section class="today"><p class="lab">Today</p><div id="today"></div></section>
+    <section class="week" id="week"></section>
+  </main>
+  <footer><div><span>● Family</span><span>◆ Kids' activities</span><span>○ Holidays &amp; school</span></div><div id="upd"></div></footer>
+</div>
+<script>
+const MARK={family:'●',kids:'◆',holiday:'○'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const t=d=>(d.getHours()%12||12)+':'+String(d.getMinutes()).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let EVENTS=[], fetchedAt=null;
+
+function onDay(e,d){ const ds=ymd(d); if(e.allday) return e.start<=ds && e.end>ds;
+  const s=new Date(d); s.setHours(0,0,0,0); const n=new Date(s); n.setDate(s.getDate()+1);
+  return new Date(e.start)<n && new Date(e.end)>s; }
+const order=(a,b)=>(b.allday-a.allday)||(new Date(a.start)-new Date(b.start));
+
+function render(){
+  const now=new Date();
+  $('day').textContent=now.toLocaleDateString(undefined,{weekday:'long'});
+  $('date').textContent=now.toLocaleDateString(undefined,{month:'long',day:'numeric'});
+  $('clock').innerHTML=t(now)+'<small>'+(now.getHours()<12?'AM':'PM')+'</small>';
+  const today=EVENTS.filter(e=>onDay(e,now)).sort(order);
+  let left=today.slice(0,7).map(e=>{
+    const s=new Date(e.start), en=new Date(e.end);
+    const past=!e.allday && en<now, cur=!e.allday && s<=now && en>now;
+    const meta=e.allday? e.loc : t(s)+'–'+t(en)+(e.loc?' · '+e.loc:'');
+    return `<div class="ev ${past?'past':''} ${cur?'now':''}"><div class="tm">${e.allday?'All day':t(s)}</div><div class="mk">${MARK[e.kind]||''}</div><div><div class="ti">${esc(e.title)}</div>${meta?`<div class="me">${esc(meta)}</div>`:''}</div></div>`}).join('');
+  const left_ = today.filter(e=>e.allday || new Date(e.end)>now).length;
+  left+=`<div class="none">${today.length===0?'Nothing today':left_===0?'All done for today':'Nothing else today'}</div>`;
+  $('today').innerHTML=left;
+  let wk='';
+  for(let i=1;i<=6;i++){ const d=new Date(now); d.setDate(now.getDate()+i);
+    const list=EVENTS.filter(e=>onDay(e,d)).sort(order);
+    wk+=`<div class="wd"><h3>${d.toLocaleDateString(undefined,{weekday:'short'})}<span>${d.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</span></h3>`;
+    wk+= list.length? list.slice(0,4).map(e=>`<div class="we"><div class="mk">${MARK[e.kind]||''}</div><div><div class="wt">${e.allday?'All day':t(new Date(e.start))}</div><div class="wn">${esc(e.title)}</div></div></div>`).join('')
+         + (list.length>4?`<div class="wt">+${list.length-4} more</div>`:'') : '<div class="none">Nothing planned</div>';
+    wk+='</div>'; }
+  $('week').innerHTML=wk;
+  $('upd').textContent=fetchedAt? 'Updated '+t(fetchedAt) : 'Loading…';
+}
+async function load(){
+  try{ const r=await fetch('/api/cal',{cache:'no-store'}); const j=await r.json(); if(j.events){EVENTS=j.events; fetchedAt=new Date();} }
+  catch(e){ /* keep last data; footer shows last update time */ }
+  render();
+}
+load(); setInterval(load,5*60*1000); setInterval(render,30*1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+{
+  "$schema": "./household.schema.json",
+  "version": 1,
+  "product_name": "Family Hub",
+  "short_name": "Hub",
+  "timezone": "America/New_York",
+  "locale": "en-US",
+  "units": "imperial",
+  "public_url": "https://hub.example.com",
+
+  "members": [
+    { "id": "alex", "name": "Alex", "role": "parent", "email": "alex@example.com" },
+    { "id": "sam", "name": "Sam", "role": "parent", "email": "sam@example.com" },
+    { "id": "robin", "name": "Robin", "role": "child", "age_band": "6-9" },
+    { "id": "jamie", "name": "Jamie", "role": "child", "age_band": "10-12" }
+  ],
+
+  "auth": {
+    "allowed_emails": ["alex@example.com", "sam@example.com"],
+    "session_days": 30
+  },
+
+  "google": {
+    "calendars": [
+      { "id": "REPLACE_WITH_FAMILY_CALENDAR_ID@group.calendar.google.com", "kind": "family", "label": "Family", "write": true },
+      { "id": "REPLACE_WITH_KIDS_CALENDAR_ID@group.calendar.google.com", "kind": "kids", "label": "Kids' activities" }
+    ],
+    "holidays_calendar": "en.usa#holiday@group.v.calendar.google.com",
+    "tasks_list": "Family"
+  },
+
+  "planner": {
+    "school_days": ["Mon", "Tue", "Wed", "Thu", "Fri"],
+    "dropoff_by": "08:15",
+    "pickup_by": "15:00",
+    "date_night": { "enabled": true, "days": ["Fri", "Sat"], "start": "18:30", "end": "22:30" },
+    "helpers": ["Grandparent", "Babysitter"]
+  },
+
+  "weekly_email": {
+    "recipients": ["alex@example.com", "sam@example.com"],
+    "day": "Sun",
+    "send_hour": 8,
+    "reminder_hour": 19
+  },
+
+  "home_assistant": {
+    "base_url": "http://homeassistant.local:8123",
+    "fallback_url": null,
+    "weather_entity": "weather.forecast_home",
+    "calendar_entities": [
+      { "entity": "calendar.family", "kind": "family" },
+      { "entity": "calendar.kids_activities", "kind": "kids" },
+      { "entity": "calendar.holidays", "kind": "holiday" }
+    ]
+  },
+
+  "dashboard": {
+    "tiles": [
+      { "id": "air", "type": "air", "title": "Indoor air", "sensors": { "pm2_5": "sensor.living_room_purifier_pm2_5", "voc": "sensor.living_room_purifier_voc", "temperature": "sensor.living_room_purifier_temperature", "humidity": "sensor.living_room_purifier_humidity" }, "category_entity": "sensor.living_room_purifier_air_quality", "fan_entity": "fan.living_room_purifier", "filter_life_entity": null, "history": ["pm2_5", "humidity"], "dry_below": 35 },
+      { "id": "climate", "type": "climate", "title": "Thermostat", "entity": "climate.hallway", "humidity_entity": null },
+      { "id": "bedrooms", "type": "devices", "title": "Bedrooms", "items": [
+        { "entity": "media_player.bedroom_sound_machine", "label": "Sound machine" },
+        { "entity": "light.bedroom_lamp", "label": "Bedroom lamp" }
+      ] },
+      { "id": "outside", "type": "devices", "title": "Outside lights", "items": [
+        { "entity": "light.porch", "label": "Porch" },
+        { "entity": "light.driveway", "label": "Driveway" },
+        { "entity": "light.backyard", "label": "Back yard" }
+      ] },
+      { "id": "irrigation", "type": "irrigation", "title": "Sprinklers", "zones": ["switch.sprinkler_zone_1", "switch.sprinkler_zone_2", "switch.sprinkler_zone_3"], "rain_sensor_entity": "binary_sensor.sprinkler_rain_sensor", "rain_delay_entity": "number.sprinkler_rain_delay" },
+      { "id": "energy", "type": "sensors", "title": "Car charger", "items": [
+        { "entity": "sensor.car_charger_power", "label": "Power", "unit": "kW" },
+        { "entity": "sensor.car_charger_session_energy", "label": "Last session", "unit": "kWh" }
+      ] },
+      { "id": "network", "type": "network", "title": "Internet", "wan_entity": "binary_sensor.router_wan_status", "down_entity": "sensor.router_download_speed", "up_entity": "sensor.router_upload_speed" }
+    ]
+  },
+
+  "actions": [
+    { "id": "bedroom_sound", "label": "Bedroom sound machine", "kind": "toggle", "entities": ["media_player.bedroom_sound_machine"] },
+    { "id": "bedroom_lamp", "label": "Bedroom lamp", "kind": "toggle", "entities": ["light.bedroom_lamp"] },
+    { "id": "purifier", "label": "Air purifier", "kind": "toggle", "entities": ["fan.living_room_purifier"] },
+    { "id": "outdoor_lights", "label": "Outside lights", "kind": "toggle", "entities": ["light.porch", "light.driveway", "light.backyard"] },
+    { "id": "thermostat", "label": "Thermostat", "kind": "climate_setpoint", "entity": "climate.hallway", "min": 62, "max": 78, "presets": [68, 70], "confirm": true },
+    { "id": "water_zone", "label": "Water a zone", "kind": "irrigation_run", "zones": ["switch.sprinkler_zone_1", "switch.sprinkler_zone_2", "switch.sprinkler_zone_3"], "max_minutes": 15, "service": "script.water_zone", "confirm": true },
+    { "id": "rain_delay", "label": "Rain delay", "kind": "number_set", "entity": "number.sprinkler_rain_delay", "min": 0, "max": 14, "unit": "days", "confirm": true },
+    { "id": "movie_time", "label": "Movie time", "kind": "scene", "entity": "scene.movie_time" }
+  ],
+
+  "cameras": [
+    { "entity": "camera.front_door", "slug": "front_door", "name": "Front door", "indoor": false, "cloud_vision": false, "tags": ["entrance"] },
+    { "entity": "camera.backyard", "slug": "backyard", "name": "Back yard", "indoor": false, "cloud_vision": false, "tags": ["pool"] },
+    { "entity": "camera.living_room", "slug": "living_room", "name": "Living room", "indoor": true }
+  ],
+
+  "pets": [
+    { "name": "Biscuit", "species": "cat", "cameras": ["camera.living_room", "camera.backyard"] }
+  ],
+
+  "features": {
+    "planner": true,
+    "chat": true,
+    "push": true,
+    "weekly_email": true,
+    "analyst": false,
+    "desk": true,
+    "projector": false,
+    "trmnl": false,
+    "pet_tracker": false,
+    "house_log": true,
+    "tablet": true,
+    "wall_page": false
+  },
+
+  "analyst": {
+    "run_hours": [6, 22],
+    "quiet_hours": [22, 7],
+    "min_minutes_between_runs": 13,
+    "daytime_off": [
+      { "action": "outdoor_lights", "from": 9, "to": 16, "severity": "info" },
+      { "action": "bedroom_sound", "from": 9, "to": 17, "severity": "info", "note": "fine if it's nap time" }
+    ],
+    "climate_action": "thermostat",
+    "purifier_action": "purifier",
+    "rain_delay_action": "rain_delay",
+    "comfort_setpoint": 68,
+    "cold_night_below": 40,
+    "cold_inside_below": 62,
+    "freeze_below": 34,
+    "pet_missing_hours": 24,
+    "camera_stale_hours": 24,
+    "vision_model": "google/gemini-2.5-flash-lite",
+    "classifier_model": "typesafe-ai/jev",
+    "summary_model": "claude-haiku-5-5"
+  },
+
+  "chat": {
+    "model": "claude-opus-5-5",
+    "effort": "low"
+  },
+
+  "desk": {
+    "age_band": "6-12",
+    "modes": ["homework", "soldering"],
+    "phone_model": "claude-sonnet-5-5",
+    "projector_model": "claude-opus-5-5",
+    "refine_model": "claude-sonnet-5-5",
+    "live_models": ["gemini-4-live", "gemini-3.8-live", "gemini-2.5-flash-native-audio-latest"],
+    "live_voice": "Aoede",
+    "daily_live_minutes": 120,
+    "stt_model": "openai/gpt-4o-mini-transcribe",
+    "tts_model": "openai/tts-1",
+    "tts_voice": "nova",
+    "audio_zero_data_retention": true
+  },
+
+  "projector": {
+    "active_from": "07:00",
+    "active_to": "21:00",
+    "quiet_minutes": 2,
+    "greeting": "spoken",
+    "kiosk_browser": "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+  },
+
+  "hub": {
+    "install_dir": "~/familyhub",
+    "launchd_prefix": "com.familyhub",
+    "push_interval_sec": 600,
+    "poll_interval_sec": 30,
+    "tablet_port": 8081,
+    "wall_port": 8080,
+    "snapshot_max_px": 480
+  },
+
+  "trmnl": {
+    "interval_sec": 1800
+  },
+
+  "pet_tracker": {
+    "active_hours": [6, 22],
+    "interval_sec": 300,
+    "min_confidence": 0.45,
+    "detector": "yolo"
+  },
+
+  "house_log": {
+    "sensor_days": 90,
+    "cap_mb": 200
+  }
+}

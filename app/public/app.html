@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Family Hub</title>
+<script src="/api/meta?format=js"></script>
+<script src="/tiles.js"></script>
+<meta name="description" content="A private family planner: the week's calendar, school runs, date night and a shared to-do list.">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#F4F2ED">
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root{--bg:#F4F2ED;--card:#fff;--ink:#1E2124;--mid:#5C6166;--soft:#8D9196;--line:#E6E2DA;--accent:#3F7A63;--accent-soft:#E3EEE8;--warn:#B5562F}
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,"Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit;color:inherit}
+  .lab{font-size:11.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft);margin:0 0 10px}
+  .card{background:var(--card);border-radius:18px;padding:18px 20px}
+  .muted{color:var(--mid)} .soft{color:var(--soft)}
+  .btn{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 14px;font-weight:600;cursor:pointer}
+  .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+  a.btn{color:var(--ink)}
+  .linkbtn{background:none;border:0;color:var(--accent);font-weight:600;cursor:pointer;padding:0}
+  .mscrim{position:fixed;inset:0;background:rgba(30,33,36,.38);z-index:60;display:none;align-items:center;justify-content:center;padding:20px}
+  .mscrim.open{display:flex}
+  .modal{background:var(--card);border-radius:20px;padding:22px 22px 18px;width:min(380px,100%);box-shadow:0 18px 50px rgba(0,0,0,.18);animation:mpop .14s ease-out}
+  @keyframes mpop{from{transform:translateY(8px);opacity:0}to{transform:none;opacity:1}}
+  .modal h3{margin:0 0 6px;font-size:19px}
+  .modal p{margin:0 0 14px;color:var(--mid);font-size:15px;line-height:1.4}
+  .modal .mf{display:flex;gap:10px;margin-bottom:14px}
+  .modal .mf label{flex:1;font-size:13px;color:var(--mid);font-weight:600}
+  .modal .mf select,.modal .mf input{display:block;width:100%;margin-top:4px;font-size:16px;padding:9px 10px;border:1.5px solid var(--line);border-radius:10px;background:#fff}
+  .modal .mb{display:flex;justify-content:flex-end;gap:10px}
+  .modal .mb .btn{min-width:92px;min-height:44px}
+  .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;font-size:14.5px;z-index:70;max-width:min(420px,calc(100% - 32px));box-shadow:0 8px 24px rgba(0,0,0,.2);display:none}
+  .toast.show{display:block}
+  @media (min-width:641px){.toast{bottom:28px}}
+  @media (max-width:640px){.mscrim{align-items:flex-end;padding:0}.modal{width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}.modal .mb .btn{flex:1}}
+  .btn:disabled{opacity:.45;cursor:default}
+  /* app */
+  .app{display:none;max-width:1480px;margin:0 auto;padding:26px 28px 40px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--ink);padding-bottom:16px;margin-bottom:22px}
+  .day{font-size:56px;font-weight:800;letter-spacing:-1.5px;line-height:1}
+  .date{font-size:26px;font-weight:500;color:var(--mid);margin-left:14px}
+  .hright{display:flex;gap:10px;align-items:center}
+  .clock{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;margin-right:8px}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:22px;align-items:start}
+  .cal{display:grid;grid-template-columns:34% 1fr;gap:28px}
+  .ev{display:flex;gap:12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line)}
+  .ev.past{opacity:.4}
+  .tm{width:60px;flex-shrink:0;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+  .mk{width:14px;flex-shrink:0;text-align:center;font-size:12px;color:var(--mid)}
+  .mk.plan{color:var(--accent)}
+  .ti{font-size:18px;font-weight:600;line-height:1.2}
+  .me{font-size:13px;color:var(--soft);margin-top:2px}
+  .week{display:grid;grid-template-columns:repeat(3,1fr);border-left:1.5px solid var(--ink)}
+  .wd{padding:0 0 16px 18px;border-bottom:1px solid var(--line);margin-bottom:16px;min-height:150px}
+  .wd h3{margin:0 0 8px;font-size:15px}.wd h3 span{font-weight:500;color:var(--soft);margin-left:6px}
+  .we{display:flex;gap:8px;align-items:baseline;margin:6px 0}
+  .wt{font-size:12px;font-weight:600;color:var(--mid)}
+  .wn{font-size:14px;line-height:1.25}
+  .none{color:var(--soft);font-size:14px;padding:6px 0}
+  .side{display:flex;flex-direction:column;gap:16px}
+  .runs{width:100%;border-collapse:collapse;font-size:14px}
+  .runs td{padding:7px 0;border-top:1px solid var(--line)}
+  .runs td:first-child{font-weight:600;width:54px}
+  .who{color:var(--ink)} .who.open{color:var(--warn);font-weight:600}
+  .todo{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+  .todo input{width:18px;height:18px;margin-top:2px;accent-color:var(--accent)}
+  .todo.done .tt{text-decoration:line-through;color:var(--soft)}
+  .todo .tt{flex:1}.todo .du{font-size:12px;color:var(--soft)}
+  .todo .x{opacity:0;border:0;background:none;color:var(--soft);cursor:pointer}.todo:hover .x{opacity:1}
+  .addrow{display:flex;gap:8px;margin-top:10px}
+  .addrow input{flex:1;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+  .addrow input[type=date]{flex:0 0 132px}
+  .chatlog{max-height:300px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+  .msg{padding:9px 12px;border-radius:14px;max-width:88%;white-space:pre-wrap}
+  .msg.u{align-self:flex-end;background:var(--accent);color:#fff}
+  .msg.a{align-self:flex-start;background:var(--bg)}
+  .hint{font-size:13px;color:var(--soft)}
+  .wl{padding:10px 0;border-top:1px solid var(--line);font-size:14px;color:var(--ink);overflow-wrap:anywhere}.wl .soft,.wl .muted{font-size:13px}
+  /* settings drawer */
+  .scrim{position:fixed;inset:0;background:rgba(30,33,36,.35);display:none;z-index:9}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--card);z-index:10;padding:24px;padding-top:max(24px,env(safe-area-inset-top));padding-bottom:max(24px,env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility 0s .2s}
+  .drawer.open{transform:none;visibility:visible;transition:transform .2s}.scrim.open{display:block}
+  .field{margin:16px 0}.field label{display:block;font-weight:600;margin-bottom:6px}
+  .field input[type=text],.field input[type=time],.field input[type=email]{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:9px 11px}
+  .chk{display:flex;gap:8px;flex-wrap:wrap}.chk label{font-weight:500;display:flex;gap:6px;align-items:center;border:1.5px solid var(--line);border-radius:10px;padding:6px 10px}
+  /* home */
+  .tabs{display:flex;gap:6px;margin-right:6px}
+  .tab{border:0;background:none;font-weight:700;font-size:16px;color:var(--soft);padding:8px 12px;border-radius:12px;cursor:pointer}
+  .tab.on{background:var(--card);color:var(--ink)}
+  .pills{display:flex;flex-wrap:wrap;gap:8px}
+  .pl{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font-weight:600;font-size:13.5px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .pl .d{width:8px;height:8px;border-radius:4px;background:var(--line)}
+  .pl.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)} .pl.on .d{background:var(--accent)}
+  .pl:disabled{opacity:.5;cursor:default}
+  .cmds{margin-top:10px;font-size:13px;color:var(--mid)} .cmds div{padding:3px 0}
+  .cmds .ok{color:var(--accent);font-weight:600} .cmds .bad{color:var(--warn);font-weight:600}
+  .hgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:16px}
+  .hwx{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+  .hwx .now{font-size:44px;font-weight:700;letter-spacing:-1px;line-height:1}
+  .hwx .days{display:flex;gap:14px}.hwx .dd{text-align:center;font-size:13px;color:var(--mid)}.hwx .dd b{display:block;color:var(--soft);font-size:12px;text-transform:uppercase}.hwx .dd span{display:block;font-size:17px;font-weight:600;color:var(--ink)}
+  .alerts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.alert{background:#F6E6DE;color:var(--warn);font-size:13.5px;font-weight:600;padding:6px 12px;border-radius:999px}
+  .aq{font-size:30px;font-weight:700;text-transform:capitalize;color:var(--accent)}.aq.bad{color:var(--warn)}
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px;font-size:11.5px;color:var(--soft);font-weight:600}
+  .rain{font-size:12px;color:var(--accent);display:inline}
+  .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}.mt b{display:block;font-size:19px;font-variant-numeric:tabular-nums}.mt span{font-size:11.5px;color:var(--soft);font-weight:600}
+  svg.sp{width:100%;height:40px;display:block}
+  .big{font-size:34px;font-weight:600;letter-spacing:-1px;line-height:1;font-variant-numeric:tabular-nums}
+  .sub{font-size:14px;color:var(--mid);margin-top:8px}
+  .room{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.room:first-of-type{border-top:0}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:4px;background:var(--line);margin-right:6px}.dot.on{background:var(--accent)}
+  .zones{display:flex;gap:6px}.z{flex:1;text-align:center;padding:8px 0;border-radius:10px;background:var(--bg);font-weight:600;color:var(--mid)}.z.on{background:var(--accent);color:#fff}
+  .cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:16px}
+  .cam{position:relative;border-radius:14px;overflow:hidden;background:#DAD6CE;aspect-ratio:16/9}
+  .cam img{width:100%;height:100%;object-fit:cover;display:block}
+  .cam .cap{position:absolute;left:0;right:0;bottom:0;padding:16px 10px 7px;font-size:13px;font-weight:600;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.6))}.cam .cap span{font-weight:500;opacity:.85;margin-left:4px}
+  .pet{display:flex;gap:14px;align-items:center}.pet .ph{width:110px;height:80px;border-radius:12px;background:#DAD6CE center/cover no-repeat;flex-shrink:0}
+  .stale{color:var(--warn);font-weight:600}
+  /* house-analyst suggestions */
+  .sgs{display:flex;flex-direction:column;gap:10px}
+  #h_sug .sgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+  .sg{border-radius:14px;padding:12px 14px;background:var(--accent-soft);border-left:4px solid var(--accent);min-width:0}
+  .sg.heads-up{background:#FBF1DC;border-left-color:#B7862B}
+  .sg.urgent{background:#F6E6DE;border-left-color:var(--warn)}
+  .sg .sev{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+  .sg.heads-up .sev{color:#8A6416}.sg.urgent .sev{color:var(--warn)}
+  .sg .st{font-weight:700;font-size:15.5px;line-height:1.25;margin-top:2px;overflow-wrap:anywhere}
+  .sg .sw{font-size:13.5px;color:var(--mid);margin-top:4px;overflow-wrap:anywhere}
+  .sg .sa{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .sg .sa .btn{padding:6px 12px;font-size:13.5px}
+  .sgmeta{font-size:12.5px;color:var(--soft);margin-top:10px}
+  .devsec h3{margin:0 0 4px;font-size:16px}
+  .devsec .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  @media (max-width:1050px){.hgrid{grid-template-columns:1fr}}
+  footer{margin-top:18px;font-size:12.5px;color:var(--soft);display:flex;justify-content:space-between}
+  @media (max-width:1050px){.grid{grid-template-columns:1fr}.cal{grid-template-columns:1fr}.week{grid-template-columns:repeat(2,1fr)}.day{font-size:40px}.date{font-size:20px}
+    header{flex-wrap:wrap;gap:12px}.hright{flex-wrap:wrap;margin-left:auto}}
+  /* long titles, URLs and emails wrap instead of widening the page */
+  .ev>div:last-child,.we>div:last-child,.todo .tt{min-width:0;flex:1}
+  .ti,.me,.wn,.tt,.msg,.cmds div,.hint,.sub,.room span{overflow-wrap:anywhere}
+  /* touch screens: 44px tap targets, 16px inputs (no iOS zoom on focus) */
+  @media (max-width:1050px),(pointer:coarse){
+    .btn,.tab,.pl,.chk label{min-height:44px}
+    a.btn,.linkbtn{display:inline-flex;align-items:center;min-height:44px}
+    .addrow input[type=date]{flex-basis:156px}
+    .addrow input,.field input[type=text],.field input[type=time],.field input[type=email]{font-size:16px;min-height:44px}
+    .todo{align-items:center;padding:2px 0}
+    .todo .cb{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0 -6px 0 -12px;flex-shrink:0;cursor:pointer}
+    .todo input{width:22px;height:22px;margin:0}
+    .todo .x{opacity:.55;width:44px;height:44px;margin-right:-12px;flex-shrink:0;font-size:16px}
+    .field>label:has(input[type=checkbox]){display:flex;gap:10px;align-items:center;min-height:44px}
+    .field input[type=checkbox]{width:22px;height:22px;flex-shrink:0;accent-color:var(--accent)}
+    .chk input{width:20px;height:20px;accent-color:var(--accent)}
+  }
+  /* phones */
+  @media (max-width:640px){
+    .app{padding:14px max(16px,env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+    .card{padding:16px;border-radius:16px}
+    header{align-items:center;padding-bottom:12px;margin-bottom:16px;gap:10px}
+    .day{font-size:32px;letter-spacing:-1px}.date{font-size:17px;margin-left:8px;white-space:nowrap}
+    .clock{display:none}
+    .hright{gap:8px}
+    /* Week / Home switch becomes a bottom tab bar, in thumb reach */
+    .tabs{position:fixed;left:0;right:0;bottom:0;z-index:8;margin:0;gap:8px;padding:8px max(16px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:rgba(244,242,237,.96);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+    .tab{flex:1;min-height:48px;font-size:16px}
+    .tab.on{box-shadow:0 1px 3px rgba(30,33,36,.08)}
+    html{scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom))} /* focused inputs scroll clear of the tab bar */
+    .grid,.side{gap:12px}
+    .cal{gap:18px}
+    .ti{font-size:17px}
+    .tm{width:54px}
+    /* the coming days stack as one list: time beside title */
+    .week{grid-template-columns:1fr;border-left:0;border-top:1.5px solid var(--ink);padding-top:14px}
+    .wd{padding:0 0 12px;margin-bottom:12px;min-height:0}
+    .wd:last-child{border-bottom:0;margin-bottom:0}
+    .we{margin:7px 0}
+    .we>div:last-child{display:flex;gap:10px;align-items:baseline}
+    .wt{width:52px;flex-shrink:0}
+    .wn{font-size:15px}
+    footer{flex-wrap:wrap;gap:6px 16px;line-height:1.6}
+    .runs td:first-child{width:48px}
+    .addrow{flex-wrap:wrap}
+    #addtodo #todotext{flex:1 1 100%}
+    #addtodo #tododue{flex:1 1 0}
+    .addrow .btn{min-width:72px}
+    .chatlog{max-height:min(300px,45dvh)}
+    .msg{max-width:92%}
+    .pills{gap:8px}
+    .pl{padding:7px 14px;font-size:14px}
+    .hgrid{gap:12px;margin-top:12px}
+    .hwx .now{font-size:40px}
+    .hwx .days{gap:12px}
+    .metrics{gap:10px 8px}
+    .pet .ph{width:96px;height:72px}
+    .cams{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+    .cam{border-radius:12px}
+    .cam .cap{font-size:12.5px;padding:18px 8px 6px;line-height:1.25}.cam .cap span{display:block;margin-left:0;font-size:11.5px}
+    .drawer{padding-left:max(20px,env(safe-area-inset-left));padding-right:max(20px,env(safe-area-inset-right))}
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div><span class="day" id="day"></span><span class="date" id="date"></span></div>
+    <div class="hright"><nav class="tabs"><button class="tab on" data-tab="week">Week</button><button class="tab" data-tab="home">Home</button></nav><span class="clock" id="clock"></span><a class="btn" href="/desk" id="nav_desk" style="text-decoration:none" hidden>Desk helper</a><a class="btn" href="/projector" id="nav_proj" style="text-decoration:none" hidden>Projector</a><button class="btn" id="opensettings">Settings</button><a class="btn" href="/api/auth/logout" style="text-decoration:none">Sign out</a></div>
+  </header>
+  <div class="grid" id="weekview">
+    <section class="card">
+      <div class="cal">
+        <div><p class="lab">Today</p><div id="today"></div></div>
+        <div class="week" id="week"></div>
+      </div>
+      <footer><span>● Family &nbsp; ◆ Kids' activities &nbsp; ○ Holidays &nbsp; <span style="color:var(--accent)">■</span> School runs &amp; date night</span><span id="upd"></span></footer>
+    </section>
+    <aside class="side">
+      <div class="card" id="w_sug" style="display:none">
+        <p class="lab">Suggestions <a class="linkbtn" href="#home" data-tab="home" style="float:right;letter-spacing:0;text-transform:none;font-size:13px">Home</a></p>
+        <div class="sgs sugbox"></div><div class="sgmeta sugmeta"></div>
+      </div>
+      <div class="card" id="c_runs">
+        <p class="lab">School runs · this week</p>
+        <table class="runs" id="runs"></table>
+        <div style="display:flex;gap:16px;margin-top:12px"><a class="linkbtn" id="editthis" href="#">Edit this week</a><a class="linkbtn" id="editnext" href="#">Plan next week</a></div>
+      </div>
+      <div class="card">
+        <p class="lab">To-do</p>
+        <div id="todos"></div>
+        <form class="addrow" id="addtodo"><input id="todotext" placeholder="Add a to-do" maxlength="120"><input id="tododue" type="date"><button class="btn">Add</button></form>
+      </div>
+      <div class="card" id="c_home">
+        <p class="lab">Home <a class="linkbtn" href="#home" data-tab="home" style="float:right;letter-spacing:0;text-transform:none;font-size:13px">Open</a></p>
+        <div class="pills pillbox"></div><div class="cmds cmdbox"></div>
+      </div>
+      <div class="card" id="c_chat">
+        <p class="lab">Ask</p>
+        <div class="chatlog" id="chatlog"></div>
+        <form class="addrow" id="chatform"><input id="chattext" placeholder="e.g. What's on this weekend?" maxlength="500"><button class="btn pri">Send</button></form>
+        <p class="hint" id="chathint"></p>
+      </div>
+    </aside>
+  </div>
+  <div id="homeview" style="display:none">
+    <section class="card">
+      <div class="hwx" id="h_wx"></div>
+      <div class="alerts" id="h_alerts"></div>
+    </section>
+    <section class="card" id="h_sug" style="margin-top:16px;display:none">
+      <p class="lab">Suggestions</p>
+      <div class="sgs sugbox"></div><div class="sgmeta sugmeta"></div>
+    </section>
+    <section class="card" style="margin-top:16px">
+      <p class="lab">Controls</p>
+      <div class="pills pillbox"></div><div class="cmds cmdbox"></div>
+    </section>
+    <div class="hgrid" id="h_tiles"></div>
+    <div class="cams" id="h_cams"></div>
+    <footer><span id="h_net"></span><span id="h_upd"></span></footer>
+  </div>
+</div>
+
+<div class="mscrim" id="mscrim"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle"><h3 id="mtitle"></h3><p id="mbody"></p><div class="mf" id="mfields"></div><div class="mb"><button class="btn" id="mcancel">Cancel</button><button class="btn pri" id="mok">OK</button></div></div></div>
+<div class="toast" id="toast" role="status"></div>
+<div class="scrim" id="scrim"></div>
+<div class="drawer" id="drawer">
+  <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Settings</h2><button class="btn" id="closesettings">Close</button></div>
+  <form id="setform">
+    <div class="field" id="f_email"><label><input type="checkbox" id="s_email"> <span id="s_email_lab">Send the weekly planning email and a reminder</span></label></div>
+    <div class="field"><label>Email goes to (comma-separated)</label><input type="text" id="s_recip"></div>
+    <div class="field" id="f_runs" style="display:flex;gap:12px">
+      <div style="flex:1"><label>Drop-off by</label><input type="time" id="s_drop"></div>
+      <div style="flex:1"><label>Pick-up by</label><input type="time" id="s_pick"></div>
+    </div>
+    <div class="field"><label>Date-night options</label><div class="chk" id="s_dn"></div></div>
+    <div class="field"><label>Who can cover date night (comma-separated)</label><input type="text" id="s_sit"></div>
+    <button class="btn pri">Save settings</button> <span class="hint" id="setmsg"></span>
+  </form>
+  <div class="field devsec" style="margin-top:28px">
+    <h3>This device</h3>
+    <label><input type="checkbox" id="s_push"> Alerts on this device</label>
+    <p class="hint" id="pushmsg" style="margin:4px 0 0"></p>
+    <div class="row"><button class="btn" type="button" id="pushtest" disabled>Send test alert</button><span class="hint" id="pushres"></span></div>
+    <div id="installbox" style="margin-top:18px"></div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const t=d=>(d.getHours()%12||12)+':'+String(d.getMinutes()).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const HUB=window.HUB||{productName:'Family Hub',features:{},actions:[],planner:{schoolDays:['Mon','Tue','Wed','Thu','Fri']}};
+const LOC=HUB.locale||undefined, BRAND=HUB.productName||'Family Hub';
+const MARK={family:'●',kids:'◆',holiday:'○',plan:'■'};
+const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+let D=null, chat=[];
+
+async function api(path,opts={}){const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts}); const j=await r.json().catch(()=>({})); if(r.status===401&&j.needPassword){showGate();throw new Error('auth')} if(!r.ok) throw new Error(j.error||'Something went wrong'); return j;}
+// Stale or missing session: clear the cookie and go back to the sign-in page.
+function showGate(){ location.replace('/api/auth/logout'); }
+
+function onDay(e,d){const ds=ymd(d); if(e.allday) return e.start<=ds && e.end>ds; const s=new Date(d);s.setHours(0,0,0,0);const n=new Date(s);n.setDate(s.getDate()+1);return new Date(e.start)<n&&new Date(e.end)>s;}
+const order=(a,b)=>(b.allday-a.allday)||(new Date(a.start)-new Date(b.start));
+
+function renderCal(){
+  const now=new Date(), ev=D.events;
+  $('day').textContent=now.toLocaleDateString(LOC,{weekday:'long'});
+  $('date').textContent=now.toLocaleDateString(LOC,{month:'long',day:'numeric'});
+  $('clock').textContent=t(now)+(now.getHours()<12?' AM':' PM');
+  const today=ev.filter(e=>onDay(e,now)).sort(order);
+  $('today').innerHTML=(today.length?today.map(e=>{const s=new Date(e.start),en=new Date(e.end),past=!e.allday&&en<now;
+    const meta=e.allday?e.loc:t(s)+'–'+t(en)+(e.loc?' · '+e.loc:'');
+    return `<div class="ev ${past?'past':''}"><div class="tm">${e.allday?'All day':t(s)}</div><div class="mk ${e.kind}">${MARK[e.kind]||''}</div><div><div class="ti">${esc(e.title)}</div>${meta?`<div class="me">${esc(meta)}</div>`:''}</div></div>`}).join(''):'')+
+    `<div class="none">${today.length?'Nothing else today':'Nothing today'}</div>`;
+  let w='';
+  for(let i=1;i<=6;i++){const d=new Date(now);d.setDate(now.getDate()+i);const l=ev.filter(e=>onDay(e,d)).sort(order);
+    w+=`<div class="wd"><h3>${d.toLocaleDateString(LOC,{weekday:'short'})}<span>${d.toLocaleDateString(LOC,{month:'short',day:'numeric'})}</span></h3>`+
+      (l.length?l.slice(0,5).map(e=>`<div class="we"><div class="mk ${e.kind}">${MARK[e.kind]||''}</div><div><div class="wt">${e.allday?'All day':t(new Date(e.start))}</div><div class="wn">${esc(e.title)}</div></div></div>`).join('')+(l.length>5?`<div class="wt">+${l.length-5} more</div>`:''):'<div class="none">Nothing planned</div>')+'</div>';}
+  $('week').innerHTML=w;
+}
+function renderRuns(){
+  // Mon–Fri of the current week, from the plan events on the calendar (kind 'plan')
+  const now=new Date(), mon=new Date(now); const dow=(now.getDay()+6)%7; mon.setDate(now.getDate()-dow);
+  const plan=D.events.filter(e=>e.kind==='plan');
+  let rows='';
+  for(const i of (HUB.planner&&HUB.planner.schoolDays||[]).map(x=>DAYS.indexOf(x)).filter(x=>x>=0)){const d=new Date(mon);d.setDate(mon.getDate()+i);
+    const items=plan.filter(e=>onDay(e,d));
+    const ns=items.find(e=>/^No school/.test(e.title));
+    const drop=items.find(e=>/^Drop-off:/.test(e.title)), pick=items.find(e=>/^Pick-up:/.test(e.title));
+    const w=(e)=>e?`<span class="who">${esc(e.title.split(': ')[1])}</span>`:'<span class="who open">open</span>';
+    const past=ymd(d)<ymd(now);
+    rows+=`<tr style="${past?'opacity:.45':''}"><td>${DAYS[i]}</td><td>${ns?'<span class="soft">No school</span>':`Drop ${w(drop)} · Pick ${w(pick)}`}</td></tr>`;}
+  const dn=plan.find(e=>/^Date night/.test(e.title));
+  if(HUB.planner&&HUB.planner.dateNight) rows+=`<tr><td>Date</td><td>${dn?esc(new Date(dn.start).toLocaleDateString(LOC,{weekday:'short'})+' · '+dn.title.replace(/^Date night\s*/,'').replace(/[()]/g,'')||'set'):'<span class="soft">not set</span>'}</td></tr>`;
+  $('runs').innerHTML=rows; $('editthis').href=D.links.thisWeek; $('editnext').href=D.links.nextWeek;
+}
+function renderTodos(list){
+  if(list&&list.error){$('todos').innerHTML='<div class="hint">To-do list unavailable right now.</div>';return;}
+  $('todos').innerHTML=(list||[]).length? list.map(x=>`<div class="todo ${x.done?'done':''}"><label class="cb"><input type="checkbox" data-id="${esc(x.id)}" ${x.done?'checked':''} aria-label="Done"></label><div class="tt">${esc(x.title)}${x.due?`<div class="du">due ${new Date(x.due+'T12:00:00').toLocaleDateString(LOC,{weekday:'short',month:'short',day:'numeric'})}</div>`:''}</div><button class="x" data-del="${esc(x.id)}" title="Remove" aria-label="Remove">✕</button></div>`).join('') : '<div class="hint">Nothing on the list.</div>';
+}
+function renderChat(){
+  $('chatlog').innerHTML=chat.map(m=>`<div class="msg ${m.role==='user'?'u':'a'}">${esc(m.content)}</div>`).join('');
+  $('chatlog').scrollTop=1e6;
+  $('chathint').textContent=D&&!D.chat?'Chat turns on once a Claude API key is added to the app.':'';
+}
+
+async function load(){
+  try{ D=await api('/api/dash'); }catch(e){ if(e.message!=='auth'){$('upd').textContent=e.message;} return; }
+  $('app').style.display='block'; applyFeatures();
+  renderCal(); renderRuns(); renderTodos(D.todos); renderChat(); fillSettings(D.settings);
+  $('upd').textContent='Updated '+t(new Date());
+}
+function applyFeatures(){ const f=HUB.features||{};
+  document.title=BRAND;
+  $('nav_desk').hidden=!f.desk; $('nav_proj').hidden=!f.projector;
+  $('c_runs').hidden=!f.planner; $('f_runs').hidden=!f.planner; $('c_chat').hidden=!f.chat; $('f_email').hidden=!f.weekly_email;
+  $('c_home').hidden=!(HUB.actions||[]).length; document.querySelector('.devsec').hidden=!f.push;
+  const we=HUB.weeklyEmail; const h12=h=>h==null?'':((h%12)||12)+(h<12?' AM':' PM');
+  if(we) $('s_email_lab').textContent=`Send the weekly planning email (${we.day} ${h12(we.sendHour)})`+(we.reminderHour!=null?` and a ${h12(we.reminderHour)} reminder`:'');
+  const q=HUB.quietHours||[22,7]; QUIET=`Only urgent house suggestions, never ${h12(q[0])}–${h12(q[1])}.`; }
+let QUIET='Only urgent house suggestions.';
+setInterval(()=>{ if(D) renderCal(); },30000);
+setInterval(()=>{ if(D && document.visibilityState==='visible') load(); },5*60000);
+
+$('todos').addEventListener('change',async e=>{const id=e.target.dataset.id; if(!id) return; const j=await api('/api/todos',{method:'PATCH',body:JSON.stringify({id,done:e.target.checked})}); renderTodos(j.todos);});
+$('todos').addEventListener('click',async e=>{const id=e.target.dataset.del; if(!id) return; const j=await api('/api/todos',{method:'DELETE',body:JSON.stringify({id})}); renderTodos(j.todos);});
+$('addtodo').addEventListener('submit',async e=>{e.preventDefault(); const title=$('todotext').value.trim(); if(!title) return;
+  const j=await api('/api/todos',{method:'POST',body:JSON.stringify({title,due:$('tododue').value||null})}); $('todotext').value='';$('tododue').value=''; renderTodos(j.todos);});
+
+$('chatform').addEventListener('submit',async e=>{e.preventDefault(); const text=$('chattext').value.trim(); if(!text) return;
+  chat.push({role:'user',content:text}); $('chattext').value=''; chat.push({role:'assistant',content:'…'}); renderChat();
+  try{ const j=await api('/api/chat',{method:'POST',body:JSON.stringify({messages:chat.slice(0,-1)})}); chat[chat.length-1]={role:'assistant',content:j.reply}; if(j.changed){ load(); loadHome(); setTimeout(()=>{loadHome();watchCmds();},1500); } }
+  catch(err){ chat[chat.length-1]={role:'assistant',content:err.message}; }
+  renderChat();});
+
+function fillSettings(s){ if(!s) return;
+  $('s_email').checked=!!s.emailEnabled; $('s_recip').value=(s.recipients||[]).join(', ');
+  $('s_drop').value=s.dropoffBy; $('s_pick').value=s.pickupBy; $('s_sit').value=(s.sitters||[]).join(', ');
+  $('s_dn').innerHTML=DAYS.map(d=>`<label><input type="checkbox" value="${d}" ${s.dateNights.includes(d)?'checked':''}> ${d}</label>`).join('');}
+const openS=o=>{$('drawer').classList.toggle('open',o);$('scrim').classList.toggle('open',o);};
+$('opensettings').onclick=()=>openS(true); $('closesettings').onclick=()=>openS(false); $('scrim').onclick=()=>openS(false);
+$('setform').addEventListener('submit',async e=>{e.preventDefault(); $('setmsg').textContent='Saving…';
+  try{ const s=await api('/api/settings',{method:'POST',body:JSON.stringify({
+    emailEnabled:$('s_email').checked, recipients:$('s_recip').value.split(',').map(x=>x.trim()).filter(Boolean),
+    dropoffBy:$('s_drop').value, pickupBy:$('s_pick').value,
+    dateNights:[...$('s_dn').querySelectorAll('input:checked')].map(x=>x.value),
+    sitters:$('s_sit').value.split(',').map(x=>x.trim()).filter(Boolean)})});
+    fillSettings(s); D.settings=s; $('setmsg').textContent='Saved'; }catch(err){ $('setmsg').textContent=err.message; }});
+
+// ---------- Home view
+let H=null, CMDS=[], homeTimer=null;
+const ago=iso=>{if(!iso)return '';const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
+const cond=HubTiles.cond;
+const ctl=e=>(H&&H.controls||{})[e];
+const isOn=e=>HubTiles.ON.has(String(ctl(e)));
+// One pill per allow-listed action (household.actions). Toggles show their state from summary.controls.
+function pillDefs(){
+  const P=[];
+  for(const a of HUB.actions||[]){
+    if(a.kind==='toggle'){ const ents=a.entities||[], n=ents.filter(isOn).length;
+      P.push({t:a.label+(ents.length>1&&n&&n<ents.length?` (${n} of ${ents.length} on)`:''),on:n>0,a:a.id,p:{on:!n},confirm:a.confirm?`Turn ${a.label.toLowerCase()} ${n?'off':'on'}?`:null}); }
+    else if(a.kind==='climate_setpoint'){
+      (a.presets||[]).forEach(v=>P.push({t:a.label+' '+v+'°',a:a.id,p:{value:v},confirm:a.confirm?`Set the ${a.label.toLowerCase()} to ${v}°?`:null}));
+      P.push({t:a.label+'…',a:a.id,ask:'value'}); }
+    else if(a.kind==='irrigation_run') P.push({t:a.label+'…',a:a.id,ask:'zone'});
+    else if(a.kind==='number_set') P.push({t:a.label+'…',a:a.id,ask:'value'});
+    else P.push({t:a.label,a:a.id,p:{},confirm:a.confirm?a.label+'?':null});
+  }
+  return P;
+}
+let PILLS=[];
+function renderPills(){
+  PILLS=pillDefs(); const busy=CMDS.some(c=>c.status==='queued'||c.status==='sent');
+  document.querySelectorAll('.pillbox').forEach(el=>el.innerHTML=PILLS.map((p,i)=>`<button class="pl ${p.on?'on':''}" data-pill="${i}">${p.on!==undefined?'<span class="d"></span>':''}${esc(p.t)}</button>`).join(''));
+  const st={queued:'queued…',sent:'sending…',done:'done',failed:'failed',expired:'not run'};
+  document.querySelectorAll('.cmdbox').forEach(el=>el.innerHTML=CMDS.slice(0,3).map(c=>`<div>${esc(c.label)} · <span class="${c.status==='done'?'ok':(c.status==='failed'||c.status==='expired')?'bad':''}">${st[c.status]||c.status}</span>${c.result&&c.status!=='done'?' — '+esc(c.result):''} <span class="soft">${ago(c.updated)}</span></div>`).join('')||(H?'':'<div class="soft">No data from the house yet.</div>'));
+}
+// ---------- In-page confirm / input sheet + toast (no native browser dialogs)
+function ask({title,body='',ok='OK',fields=''}){
+  return new Promise(res=>{
+    const sc=$('mscrim'); $('mtitle').textContent=title; $('mbody').textContent=body; $('mbody').style.display=body?'':'none';
+    $('mfields').innerHTML=fields; $('mfields').style.display=fields?'':'none'; $('mok').textContent=ok;
+    const done=v=>{ sc.classList.remove('open'); document.removeEventListener('keydown',key); $('mok').onclick=$('mcancel').onclick=sc.onclick=null; res(v); };
+    const vals=()=>{ const o={}; $('mfields').querySelectorAll('[name]').forEach(i=>o[i.name]=i.value); return o; };
+    const key=e=>{ if(e.key==='Escape') done(null); else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){ e.preventDefault(); done(vals()); } };
+    $('mok').onclick=()=>done(vals()); $('mcancel').onclick=()=>done(null); sc.onclick=e=>{ if(e.target===sc) done(null); };
+    document.addEventListener('keydown',key); sc.classList.add('open'); $('mok').focus();
+  });
+}
+let toastT; function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),4000); }
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-pill]'); if(!b) return;
+  const p=PILLS[+b.dataset.pill]; let params=p.p;
+  const A=(HUB.actions||[]).find(x=>x.id===p.a)||{};
+  const opt=(name,lo,hi,sel)=>{const o=[];for(let v=lo;v<=hi;v++)o.push(`<option ${v===sel?'selected':''}>${v}</option>`);return `<select name="${name}">${o.join('')}</select>`;};
+  if(p.ask==='zone'){ const v=await ask({title:A.label,body:'The controller stops the zone on its own when the time is up.',ok:'Start watering',
+      fields:`<label>Zone${opt('zone',1,A.zones||1,1)}</label><label>Minutes${opt('minutes',1,A.maxMinutes||10,Math.min(5,A.maxMinutes||5))}</label>`});
+    if(!v) return; params={zone:+v.zone,minutes:+v.minutes}; }
+  else if(p.ask==='value'){ const v=await ask({title:A.label,ok:'Set it',fields:`<label>${A.unit?esc(A.unit):'Value'}${opt('value',A.min??0,A.max??10,A.presets?A.presets[0]:(A.min??0))}</label>`});
+    if(!v) return; params={value:+v.value}; }
+  else if(p.confirm && !(await ask({title:p.confirm,ok:'Yes'}))) return;
+  b.disabled=true;
+  try{ const j=await api('/api/home/command',{method:'POST',body:JSON.stringify({action:p.a,params})}); CMDS.unshift(j.command); renderPills(); watchCmds(); }
+  catch(err){ if(err.message!=='auth') toast(err.message); b.disabled=false; }
+});
+let cmdWatch=null;
+function watchCmds(){ if(cmdWatch) return; let n=0;
+  cmdWatch=setInterval(async()=>{ n++;
+    try{ const j=await api('/api/home/command'); const was=CMDS.filter(c=>c.status==='queued'||c.status==='sent').length; CMDS=j.commands;
+      const pending=CMDS.some(c=>c.status==='queued'||c.status==='sent');
+      if(!pending||n>60){ clearInterval(cmdWatch); cmdWatch=null; if(was) setTimeout(loadHome,8000); }
+      renderPills(); }catch(e){}
+  },4000);}
+
+async function loadHome(){
+  let j; try{ j=await api('/api/home/summary'); }catch(e){ if(e.message!=='auth') $('h_upd').textContent=e.message; return; }
+  H=j.summary; CMDS=j.commands||[]; renderPills(); if(CMDS.some(c=>c.status==='queued'||c.status==='sent')) watchCmds();
+  if(!H){ $('h_upd').textContent='No data from the house yet.'; return; }
+  const s=H, mins=(Date.now()-new Date(s.pushedAt))/60000;
+  $('h_upd').innerHTML=`<span class="${mins>25?'stale':''}">Updated ${ago(s.pushedAt)}</span>`;
+  if(s.weather){ $('h_wx').innerHTML=HubTiles.weather(s.weather,LOC); }
+  $('h_alerts').innerHTML=(s.alerts||[]).map(a=>`<span class="alert">${esc(a)}</span>`).join('');
+  const tiles=Object.values(s.tiles||{}).map(x=>HubTiles.render(x,s)).filter(Boolean)
+    .concat(HubTiles.pets(s.pets,s.images,d=>t(d)));
+  $('h_tiles').innerHTML=tiles.map(h=>`<div class="card">${h}</div>`).join('');
+  $('h_net').textContent=s.net?`Internet ${s.net.up?'up':'down'}`:'';
+  const cams=(s.cameras||[]).filter(c=>c.slug&&s.images&&s.images[c.slug]);
+  $('h_cams').innerHTML=cams.map(c=>`<div class="cam"><img loading="lazy" src="/api/home/cam/${c.slug}?t=${encodeURIComponent(s.images[c.slug])}" onerror="this.style.display='none'"><div class="cap">${esc(c.name)}<span>${c.last?'motion '+ago(c.last):''}</span></div></div>`).join('');
+}
+function setTab(tab){ const home=tab==='home';
+  $('weekview').style.display=home?'none':''; $('homeview').style.display=home?'':'none';
+  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  if(location.hash!==(home?'#home':'')) history.replaceState(null,'',home?'#home':location.pathname);
+  if(home) loadHome(); }
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tab]'); if(!b) return; e.preventDefault(); setTab(b.dataset.tab);});
+setInterval(()=>{ if(D && document.visibilityState==='visible') loadHome(); },60000);
+
+// ---------- House-analyst suggestions (Week sidebar + Home tab). Actions go through the normal command queue.
+let A=null;
+async function loadAnalysis(){ try{ A=(await api('/api/home/analysis')).analysis; }catch(e){ return; } renderSug(); }
+function renderSug(){
+  ['w_sug','h_sug'].forEach(id=>$(id).style.display=A?'':'none'); if(!A) return;
+  const L={urgent:'Urgent','heads-up':'Heads-up',info:'FYI'};
+  const html='<div class="hint">Nothing needs attention right now.</div>';
+  const card=s=>`<div class="sg ${esc(s.severity)}"><div class="sev">${L[s.severity]||''}</div><div class="st">${esc(s.title)}</div>${s.why?`<div class="sw">${esc(s.why)}</div>`:''}<div class="sa">${s.action?`<button class="btn pri" data-sgact="${esc(s.id)}">${esc(s.action.label)}</button>`:''}<button class="linkbtn" data-sgdis="${esc(s.id)}">Dismiss</button></div></div>`;
+  // the Week sidebar shows the top 3; the Home tab shows all
+  const more=A.suggestions.length-3;
+  document.querySelectorAll('.sugbox').forEach(el=>{ const top=el.closest('#w_sug')&&more>0;
+    el.innerHTML=!A.suggestions.length?html:(top?A.suggestions.slice(0,3).map(card).join('')+`<a class="linkbtn" href="#home" data-tab="home">+${more} more on Home</a>`:A.suggestions.map(card).join('')); });
+  document.querySelectorAll('.sugmeta').forEach(el=>el.textContent='Checked '+ago(A.ranAt));
+}
+document.addEventListener('click',async e=>{
+  const a=e.target.closest('[data-sgact]'), d=e.target.closest('[data-sgdis]'); if(!a&&!d) return;
+  const id=a?a.dataset.sgact:d.dataset.sgdis, s=A&&A.suggestions.find(x=>x.id===id); if(!s) return;
+  if(d){ d.disabled=true;
+    try{ await api('/api/home/analysis/dismiss',{method:'POST',body:JSON.stringify({id})}); A.suggestions=A.suggestions.filter(x=>x.id!==id); renderSug(); }
+    catch(err){ if(err.message!=='auth') toast(err.message); d.disabled=false; } return; }
+  if(!s.action) return;
+  if(((HUB.actions||[]).find(x=>x.id===s.action.action)||{}).confirm && !(await ask({title:s.action.label+'?',body:s.title,ok:'Yes'}))) return;
+  a.disabled=true;
+  try{ const j=await api('/api/home/command',{method:'POST',body:JSON.stringify({action:s.action.action,params:s.action.params})}); CMDS.unshift(j.command); renderPills(); watchCmds(); a.textContent='Sent'; }
+  catch(err){ if(err.message!=='auth') toast(err.message); a.disabled=false; }
+});
+setInterval(()=>{ if(D && document.visibilityState==='visible') loadAnalysis(); },5*60000);
+
+// ---------- Install as an app + alerts on this device (Web Push)
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let swReg=null, deferredInstall=null;
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js',{scope:'/'}).then(r=>{swReg=r;}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('message',e=>{ if(e.data&&e.data.type==='open-home') setTab('home'); }); }
+addEventListener('hashchange',()=>{ if(location.hash==='#home') setTab('home'); });
+addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferredInstall=e; renderInstall(); });
+addEventListener('appinstalled',()=>{ deferredInstall=null; renderInstall(); });
+function renderInstall(){ const el=$('installbox'); if(standalone){ el.innerHTML=''; return; }
+  const head='<h3>Install as an app</h3>';
+  if(deferredInstall){ el.innerHTML=head+`<p class="hint" style="margin:0">Open ${esc(BRAND)} from your home screen or dock, like an app.</p><div class="row"><button class="btn" type="button" id="doinstall">Install ${esc(BRAND)}</button></div>`;
+    $('doinstall').onclick=async()=>{ deferredInstall.prompt(); try{ await deferredInstall.userChoice; }catch(e){} deferredInstall=null; renderInstall(); }; return; }
+  el.innerHTML=head+`<p class="hint" style="margin:0">${isIOS?'In Safari, tap the Share button, then “Add to Home Screen”. Open it from there to turn on alerts.':'Use your browser’s “Install” or “Add to Home screen” option.'}</p>`;
+}
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4), b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from(b,c=>c.charCodeAt(0));};
+const swReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,r)=>setTimeout(()=>r(new Error('The app helper did not start. Reload and try again.')),8000))]);
+async function currentSub(){ if(!pushOK()) return null; try{ return await (await swReady()).pushManager.getSubscription(); }catch(e){ return null; } }
+async function renderPush(){
+  const box=$('s_push'), msg=$('pushmsg'), test=$('pushtest');
+  if(isIOS&&!standalone){ box.checked=false; box.disabled=true; test.disabled=true;
+    msg.textContent='On iPhone and iPad, add this app to your Home Screen first (Share → Add to Home Screen), then open it from there and turn this on.'; return; }
+  if(!pushOK()){ box.checked=false; box.disabled=true; test.disabled=true; msg.textContent='This browser can’t receive alerts.'; return; }
+  if(Notification.permission==='denied'){ box.checked=false; box.disabled=true; test.disabled=true; msg.textContent='Alerts are blocked for this site in your browser or phone settings.'; return; }
+  const sub=await currentSub(); box.disabled=false; box.checked=!!sub&&Notification.permission==='granted'; test.disabled=!box.checked;
+  msg.textContent=box.checked?'On. '+QUIET:QUIET;
+}
+$('s_push').addEventListener('change',async e=>{
+  const box=e.target, on=box.checked; box.disabled=true; $('pushres').textContent='';
+  try{
+    if(on){
+      const perm=await Notification.requestPermission(); // first, while we still have the tap
+      if(perm!=='granted') throw new Error(perm==='denied'?'Alerts were blocked. Allow them in settings to turn this on.':'Alerts were not allowed.');
+      const {publicKey}=await api('/api/push/key');
+      const reg=await swReady();
+      const sub=(await reg.pushManager.getSubscription())||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(publicKey)});
+      await api('/api/push/subscribe',{method:'POST',body:JSON.stringify({subscription:sub.toJSON()})});
+    }else{
+      const sub=await currentSub();
+      if(sub){ await api('/api/push/subscribe',{method:'DELETE',body:JSON.stringify({endpoint:sub.endpoint})}).catch(()=>{}); await sub.unsubscribe(); }
+    }
+  }catch(err){ if(err.message!=='auth') $('pushres').textContent=err.message; }
+  renderPush();
+});
+$('pushtest').addEventListener('click',async e=>{ const b=e.target; b.disabled=true; $('pushres').textContent='Sending…';
+  try{ const sub=await currentSub(); if(!sub) throw new Error('This device is not subscribed.');
+    await api('/api/push/test',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})}); $('pushres').textContent='Sent — check your notifications.'; }
+  catch(err){ if(err.message!=='auth') $('pushres').textContent=err.message; }
+  b.disabled=false; });
+$('opensettings').addEventListener('click',()=>{ renderPush(); renderInstall(); });
+
+load().then(()=>{ if(D){ loadHome(); loadAnalysis(); if(location.hash==='#home') setTab('home'); } });
+</script>
+</body>
+</html>

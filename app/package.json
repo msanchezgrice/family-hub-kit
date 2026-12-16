@@ -1,0 +1,18 @@
+{
+  "name": "family-hub-kit-app",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "check": "node ../scripts/doctor.mjs --offline"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@vercel/blob": "2.9.0",
+    "@vercel/functions": "^4.0.0",
+    "ai": "^7.1.4",
+    "jpeg-js": "^0.4.4",
+    "web-push": "^4.0.0"
+  }
+}

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Plan the week</title>
+<script src="/api/meta?format=js"></script>
+<style>
+  :root{--bg:#F4F2ED;--card:#fff;--ink:#1E2124;--mid:#5C6166;--soft:#8D9196;--line:#E6E2DA;--accent:#3F7A63;--accent-soft:#E3EEE8}
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,"Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:560px;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  .eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+  h1{font-size:26px;margin:6px 0 4px;line-height:1.2}
+  .sub{color:var(--mid);margin:0 0 18px}
+  .card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px}
+  .day h2{font-size:17px;margin:0 0 4px;display:flex;justify-content:space-between;align-items:center}
+  .day h2 span{font-weight:500;color:var(--soft);font-size:15px}
+  .ctx{font-size:13px;color:var(--mid);margin:0 0 10px}
+  .row{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .row .lab{width:76px;flex-shrink:0;font-size:14px;color:var(--mid)}
+  .row .lab b{display:block;color:var(--ink);font-size:15px}
+  .seg{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+  .seg button{flex:1;min-width:64px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-family:inherit;font-size:15px;font-weight:600;min-height:44px;padding:10px 8px;border-radius:12px;cursor:pointer}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .other{margin-top:8px;width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:16px;min-height:44px;display:none}
+  .other.show{display:block}
+  .ns{font-size:14px;color:var(--mid);display:inline-flex;align-items:center;gap:8px;min-height:44px;padding-right:12px;cursor:pointer;user-select:none}
+  .ns input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
+  .day.off .row{opacity:.35;pointer-events:none}
+  .q{font-size:17px;font-weight:700;margin:0 0 10px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .chips button{border:1.5px solid var(--line);background:#fff;border-radius:999px;min-height:44px;padding:7px 14px;font-family:inherit;font-size:14px;font-weight:600;color:var(--mid);cursor:pointer}
+  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(244,242,237,.96);backdrop-filter:blur(6px);padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+  .bar .in{max-width:560px;margin:0 auto;display:flex;gap:12px;align-items:center}
+  .save{flex:1;background:var(--accent);color:#fff;border:0;border-radius:14px;padding:15px;font-family:inherit;font-size:17px;font-weight:700;min-height:48px;cursor:pointer}
+  .save:disabled{opacity:.5}
+  .msg{font-size:14px;color:var(--mid);min-width:0;flex:0 1 auto;overflow-wrap:anywhere}
+  .msg:empty{display:none}
+  .ctx,.day h2{overflow-wrap:anywhere}
+  .day h2{gap:8px}
+  .err{background:#F6E6DE;color:#B5562F;border-radius:14px;padding:14px;margin-bottom:14px;display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow" id="range">Family week</div>
+  <h1>Plan the week</h1>
+  <p class="sub">Tap who's doing each run. Saved answers go straight onto the Family Calendar.</p>
+  <div class="err" id="err"></div>
+  <div id="days"></div>
+  <div class="card" id="datecard">
+    <p class="q">Date night</p>
+    <div class="seg" id="dateday"></div>
+    <div style="margin-top:12px;font-size:14px;color:var(--mid)">Who's covering the kids?</div>
+    <input class="other show" id="cover" placeholder="e.g. Grandparent, Babysitter" maxlength="40" autocomplete="off">
+    <div class="chips" id="coverchips"></div>
+  </div>
+</div>
+<div class="bar"><div class="in"><span class="msg" id="msg"></span><button class="save" id="save" disabled>Save</button></div></div>
+<script>
+const qs=new URLSearchParams(location.search), W=qs.get('w'), S=qs.get('s');
+const API=`/api/week?w=${encodeURIComponent(W)}&s=${encodeURIComponent(S)}`;
+let PEOPLE=[], SCHOOL=[0,1,2,3,4];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const addDays=(ymd,n)=>{const d=new Date(ymd+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const lab=(ymd,o)=>new Date(ymd+'T12:00:00Z').toLocaleDateString('en-US',{...o,timeZone:'UTC'});
+let state={slots:{},noschool:{},date:{day:'',cover:''}}, dirty=false, SET={dropoffBy:'08:15',pickupBy:'15:00',dateNights:[],sitters:[]};
+const T12=h=>{const [a,b]=h.split(':').map(Number);return (a%12||12)+':'+String(b).padStart(2,'0')};
+const DOW={Mon:0,Tue:1,Wed:2,Thu:3,Fri:4,Sat:5,Sun:6};
+
+function mark(){dirty=true;$('save').disabled=false;$('msg').textContent='Unsaved changes';}
+
+function seg(slot){
+  const cur=state.slots[slot]||'', isOther=cur && !PEOPLE.includes(cur);
+  return `<div class="seg" data-slot="${slot}">${PEOPLE.map(p=>`<button type="button" data-v="${p}" class="${cur===p?'on':''}">${p}</button>`).join('')}
+    <button type="button" data-v="__other" class="${isOther?'on':''}">Other</button></div>
+    <input class="other ${isOther?'show':''}" data-other="${slot}" placeholder="Who?" maxlength="40" value="${isOther?esc(cur):''}">`;
+}
+
+function render(days){
+  const html=SCHOOL.map(i=>{
+    const ymd=addDays(W,i), d=days[i]||{items:[]}, off=!!state.noschool[ymd];
+    const ctx=d.items.filter(x=>x.kind==='kids'||x.allDay).slice(0,3).map(x=>`${x.time==='All day'?'':x.time+' '}${x.title}`).join(' · ');
+    return `<div class="card day ${off?'off':''}" data-day="${ymd}">
+      <h2>${lab(ymd,{weekday:'long'})} <span>${lab(ymd,{month:'short',day:'numeric'})}</span></h2>
+      ${ctx?`<p class="ctx">${esc(ctx)}</p>`:''}
+      <label class="ns"><input type="checkbox" data-ns="${ymd}" ${off?'checked':''}> No school</label>
+      <div class="row"><div class="lab"><b>Drop-off</b>by ${T12(SET.dropoffBy)}</div><div style="flex:1">${seg('dropoff-'+ymd)}</div></div>
+      <div class="row"><div class="lab"><b>Pick-up</b>by ${T12(SET.pickupBy)}</div><div style="flex:1">${seg('pickup-'+ymd)}</div></div>
+    </div>`}).join('');
+  $('days').innerHTML=html;
+  const opts=SET.dateNights.map(d=>[addDays(W,DOW[d]),lab(addDays(W,DOW[d]),{weekday:'long'})]).concat([['','Not this week']]);
+  $('dateday').innerHTML=opts.map(([v,t])=>`<button type="button" data-d="${v}" class="${state.date.day===v?'on':''}">${t}</button>`).join('');
+  $('cover').value=state.date.cover||'';
+  $('coverchips').innerHTML=SET.sitters.concat(PEOPLE).map(c=>`<button type="button" data-c="${c}">${c}</button>`).join('');
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const sg=b.closest('.seg[data-slot]');
+  if(sg){ const slot=sg.dataset.slot, v=b.dataset.v, other=document.querySelector(`[data-other="${slot}"]`);
+    sg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b && !(x.classList.contains('on')&&v!=='__other')));
+    if(v==='__other'){ other.classList.add('show'); other.focus(); state.slots[slot]=other.value.trim(); }
+    else { other.classList.remove('show'); state.slots[slot]= b.classList.contains('on')? v : ''; }
+    return mark(); }
+  if(b.dataset.d!==undefined){ state.date.day=b.dataset.d; $('dateday').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); return mark(); }
+  if(b.dataset.c){ $('cover').value=b.dataset.c; state.date.cover=b.dataset.c; return mark(); }
+  if(b.id==='save') save();
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.other){ state.slots[t.dataset.other]=t.value.trim(); mark(); }
+  if(t.id==='cover'){ state.date.cover=t.value.trim(); mark(); }
+});
+document.addEventListener('change',e=>{
+  const t=e.target; if(t.dataset.ns){ state.noschool[t.dataset.ns]=t.checked; t.closest('.day').classList.toggle('off',t.checked); mark(); }
+});
+
+async function save(){
+  $('save').disabled=true; $('msg').textContent='Saving…';
+  try{ const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(state)});
+    const j=await r.json(); if(!r.ok) throw new Error(j.error||'Save failed');
+    dirty=false; $('msg').textContent='Saved to the Family Calendar ✓';
+  }catch(e){ $('msg').textContent=e.message; $('save').disabled=false; }
+}
+window.addEventListener('beforeunload',e=>{ if(dirty){ e.preventDefault(); e.returnValue=''; } });
+
+function askPassword(){ location.href='/api/auth/google?next='+encodeURIComponent(location.pathname+location.search); }
+(async()=>{
+  try{ const r=await fetch(API); const j=await r.json();
+    if(r.status===401 && j.needPassword) return askPassword();
+    if(!r.ok) throw new Error(j.error||'Could not load');
+    $('range').textContent=(window.HUB?.productName||'Family Hub')+' · '+lab(W,{month:'short',day:'numeric'})+' – '+lab(addDays(W,6),{month:'short',day:'numeric'});
+    if(j.settings) SET=j.settings;
+    if(Array.isArray(j.people)) PEOPLE=j.people;
+    if(Array.isArray(j.schoolDays)) SCHOOL=j.schoolDays;
+    if(!SET.dateNights.length) $('dateday').closest('.card')?.setAttribute('hidden','');
+    for(const [k,v] of Object.entries(j.plan.slots||{})){ if(k.startsWith('noschool-')) state.noschool[k.slice(9)]=true; else state.slots[k]=v.who; }
+    if(j.plan.date) state.date={day:j.plan.date.day||'',cover:j.plan.date.cover||''};
+    render(j.days);
+  }catch(e){ $('err').style.display='block'; $('err').textContent=e.message; $('datecard').style.display='none'; }
+})();
+</script>
+</body>
+</html>
